@@ -1,4 +1,4 @@
-use intervalos::{Direction, Interval, Language, Segment, Settings, plan_tanda};
+use intervalos::{Direction, Interval, Language, Segment, Settings, ThemeChoice, plan_tanda};
 
 fn minor_third_only() -> Settings {
     let mut settings = Settings::default();
@@ -76,35 +76,25 @@ fn minor_third_both_voice_first_follows_the_timeline() {
     let gap_voice = Segment::SilenceMs(2000);
     let gap_notes = Segment::SilenceMs(100);
     let gap_between = Segment::SilenceMs(3000);
-    let note = |midi| Segment::Note { midi, ms: 800 };
-    assert_eq!(
-        segments,
-        vec![
-            voice,
-            gap_voice,
-            note(60),
-            gap_notes,
-            note(63),
-            gap_between,
-            voice,
-            gap_voice,
-            note(54),
-            gap_notes,
-            note(57),
-            gap_between,
-            voice,
-            gap_voice,
-            note(69),
-            gap_notes,
-            note(66),
-            gap_between,
-            voice,
-            gap_voice,
-            note(76),
-            gap_notes,
-            note(73),
-        ]
-    );
+    let note = |midi| Segment::Note {
+        midi,
+        ms: 800,
+        gain: 100,
+    };
+    let mut expected = Vec::new();
+    for (first, second, last) in [
+        (60u8, 63u8, false),
+        (54, 57, false),
+        (69, 66, false),
+        (76, 73, true),
+    ] {
+        expected.extend([voice, gap_voice, note(first), gap_notes, note(second)]);
+        expected.extend(song_after(first));
+        if !last {
+            expected.push(gap_between);
+        }
+    }
+    assert_eq!(segments, expected);
 }
 
 #[test]
@@ -120,16 +110,23 @@ fn voice_after_descending_puts_the_name_last_and_stops() {
         0
     });
     assert_eq!(calls, 1);
-    assert_eq!(
-        segments,
-        vec![
-            Segment::Note { midi: 51, ms: 800 },
-            Segment::SilenceMs(100),
-            Segment::Note { midi: 48, ms: 800 },
-            Segment::SilenceMs(2000),
-            Segment::Voice(Interval::MinorThird),
-        ]
-    );
+    let mut expected = vec![
+        Segment::Note {
+            midi: 51,
+            ms: 800,
+            gain: 100,
+        },
+        Segment::SilenceMs(100),
+        Segment::Note {
+            midi: 48,
+            ms: 800,
+            gain: 100,
+        },
+        Segment::SilenceMs(2000),
+        Segment::Voice(Interval::MinorThird),
+    ];
+    expected.extend(song_after(51));
+    assert_eq!(segments, expected);
 }
 
 #[test]
@@ -183,8 +180,7 @@ fn ascending_gaps_match_the_sliders_and_stay_in_range() {
                 assert_eq!(second - first, current.semitones());
                 index += 4;
             }
-            Segment::SilenceMs(_) => index += 1,
-            Segment::Note { .. } => panic!("note without a voice"),
+            Segment::SilenceMs(_) | Segment::Note { .. } => index += 1,
         }
     }
     assert_eq!(voices, 26);
@@ -276,12 +272,13 @@ fn settings_roundtrip_and_out_of_range_values_clamp() {
     settings.selected[0] = false;
     settings.gap_voice_secs = 7;
     settings.note_tenths = 4;
+    settings.theme = ThemeChoice::Dark;
     settings.save_to(&path).unwrap();
     assert_eq!(Settings::load_from(&path).unwrap(), settings);
 
     std::fs::write(
         &path,
-        r#"{"gap_voice_secs":50,"gap_between_secs":0,"passes_per_block":40,"note_tenths":1}"#,
+        r#"{"gap_voice_secs":50,"gap_between_secs":0,"passes_per_block":40,"note_tenths":1,"gap_song_secs":40,"song_choice":[9,1,0,0,0,0,0,0,0,0,0,0,3]}"#,
     )
     .unwrap();
     let loaded = Settings::load_from(&path).unwrap();
@@ -289,8 +286,75 @@ fn settings_roundtrip_and_out_of_range_values_clamp() {
     assert_eq!(loaded.gap_between_secs, 1);
     assert_eq!(loaded.passes_per_block, 10);
     assert_eq!(loaded.note_tenths, 3);
+    assert_eq!(loaded.gap_song_secs, 10);
+    assert_eq!(loaded.song_choice[0], 4);
+    assert_eq!(loaded.song_choice[1], 1);
+    assert_eq!(loaded.song_choice[12], 3);
     assert!(loaded.selected.iter().all(|on| *on));
     assert_eq!(loaded.language, Language::Spanish);
     assert!(loaded.voice_first);
+    assert_eq!(loaded.theme, ThemeChoice::Light);
+
+    std::fs::write(&path, "{}").unwrap();
+    let defaults = Settings::load_from(&path).unwrap();
+    assert_eq!(defaults.gap_song_secs, 1);
+    assert_eq!(defaults.song_choice, [0; 13]);
+    assert_eq!(defaults.theme, ThemeChoice::Light);
     let _ = std::fs::remove_file(&path);
+}
+
+fn song_after(start: u8) -> Vec<Segment> {
+    let notes = intervalos::melody(Interval::MinorThird, 0, start);
+    let loud: Vec<_> = notes.iter().filter(|note| note.loud).collect();
+    assert_eq!(loud.len(), 2);
+    assert_eq!(loud[0].midi, start);
+    assert_eq!(
+        loud[1].midi.abs_diff(start),
+        Interval::MinorThird.semitones()
+    );
+    let mut tail = vec![Segment::SilenceMs(1000)];
+    for (index, note) in notes.into_iter().enumerate() {
+        if index > 0 {
+            tail.push(Segment::SilenceMs(intervalos::MELODY_GAP_MS));
+        }
+        tail.push(Segment::Note {
+            midi: note.midi,
+            ms: note.ms,
+            gain: if note.loud { 100 } else { 42 },
+        });
+    }
+    tail
+}
+
+#[test]
+fn every_song_marks_its_interval_louder_and_keeps_a_real_rhythm() {
+    for interval in Interval::ALL {
+        let catalog = intervalos::songs(interval);
+        assert_eq!(catalog.len(), 5, "{interval:?}");
+        for (choice, song) in catalog.iter().enumerate() {
+            let loud: Vec<_> = song.tones.iter().filter(|tone| tone.loud).collect();
+            assert_eq!(loud.len(), 2, "{interval:?} {choice}");
+            assert_eq!(
+                loud[0].step.abs_diff(loud[1].step),
+                interval.semitones(),
+                "{interval:?} {choice}"
+            );
+            assert!(
+                song.tones.iter().map(|tone| tone.eighths).max()
+                    != song.tones.iter().map(|tone| tone.eighths).min()
+                    || song.tones.len() < 4,
+                "{interval:?} {choice}"
+            );
+            let notes = intervalos::melody(interval, choice as u8, 60);
+            assert!(notes.iter().all(|note| (36..=96).contains(&note.midi)));
+        }
+    }
+    let elise = intervalos::songs(Interval::MinorSecond)[0].tones;
+    let steps: Vec<i8> = elise.iter().map(|tone| tone.step).collect();
+    assert_eq!(steps, vec![0, -1, 0, -1, 0, -5, -2, -4, -7]);
+    assert_eq!(elise.last().unwrap().eighths, 4);
+    let shifted = intervalos::melody(Interval::PerfectFifth, 1, 100);
+    assert!(shifted.iter().all(|note| (36..=96).contains(&note.midi)));
+    let loud: Vec<_> = shifted.iter().filter(|note| note.loud).collect();
+    assert_eq!(loud[1].midi.abs_diff(loud[0].midi), 7);
 }

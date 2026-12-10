@@ -51,3 +51,7 @@ _Avoid_: sonido, sample
 **Registro**:
 El tramo de Do3 a Si5. Las dos notas de una pasada caen dentro.
 _Avoid_: octava, rango
+
+**Canción**:
+Un trozo corto de melodía en el que suena el intervalo. Cada intervalo tiene cinco, numeradas, y una queda elegida para sonar al final de cada pasada.
+_Avoid_: pista, sample, referencia

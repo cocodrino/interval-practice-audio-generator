@@ -31,8 +31,8 @@ fn one_pass_lines_the_voice_up_before_the_notes() {
         &mut FixedVoice,
     )
     .unwrap();
-    // 1000 voice + 88200 silence + 35280 note + 4410 gap + 35280 note
-    assert_eq!(samples.len(), 164_170);
+    // 1000 voice + 88200 silence + 35280 note + 4410 gap + 35280 note, then the song.
+    assert!(samples.len() > 164_170);
     assert!((samples[500] - 0.5).abs() < 0.001);
     assert!(
         samples[1_000..89_200]

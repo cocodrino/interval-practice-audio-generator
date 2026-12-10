@@ -98,7 +98,9 @@ pub fn render_tanda(
     for segment in segments {
         match *segment {
             Segment::SilenceMs(ms) => mixed.extend(std::iter::repeat(0.0).take(ms_to_samples(ms))),
-            Segment::Note { midi, ms } => mixed.extend(render_note(midi, ms, instrument)),
+            Segment::Note { midi, ms, gain } => {
+                mixed.extend(scaled_note(midi, ms, gain, instrument))
+            }
             Segment::Voice(interval) => {
                 let clip = voice_clip(&mut cache, voice, interval, language)?;
                 mixed.extend_from_slice(clip);
@@ -106,6 +108,37 @@ pub fn render_tanda(
         }
     }
     Ok(mixed)
+}
+
+pub fn write_preview(
+    interval: Interval,
+    choice: u8,
+    instrument: Instrument,
+    path: &Path,
+) -> Result<(), String> {
+    use crate::songs::{MELODY_GAP_MS, melody};
+
+    let notes = melody(interval, choice, 60);
+    let mut samples = Vec::new();
+    for (index, note) in notes.iter().enumerate() {
+        if index > 0 {
+            samples.extend(std::iter::repeat(0.0).take(ms_to_samples(MELODY_GAP_MS)));
+        }
+        let gain = if note.loud { 100 } else { 42 };
+        samples.extend(scaled_note(note.midi, note.ms, gain, instrument));
+    }
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: SAMPLE_RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).map_err(|err| err.to_string())?;
+    for sample in samples {
+        let value = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
+        writer.write_sample(value).map_err(|err| err.to_string())?;
+    }
+    writer.finalize().map_err(|err| err.to_string())
 }
 
 pub fn write_mp3(samples: &[f32], path: &Path, language: Language) -> Result<(), String> {
@@ -146,8 +179,8 @@ fn encode_segments(
     for segment in segments {
         match *segment {
             Segment::SilenceMs(ms) => encoder.write_silence(ms_to_samples(ms))?,
-            Segment::Note { midi, ms } => {
-                let note = render_note(midi, ms, instrument);
+            Segment::Note { midi, ms, gain } => {
+                let note = scaled_note(midi, ms, gain, instrument);
                 encoder.write_samples(&note)?;
             }
             Segment::Voice(interval) => {
@@ -293,6 +326,15 @@ fn roll(file: &mut File, max: usize) -> usize {
         return 0;
     }
     (u64::from_le_bytes(buf) % (max as u64 + 1)) as usize
+}
+
+fn scaled_note(midi: u8, ms: u32, gain: u8, instrument: Instrument) -> Vec<f32> {
+    let mut note = render_note(midi, ms, instrument);
+    let scale = f32::from(gain) / 100.0;
+    for sample in &mut note {
+        *sample *= scale;
+    }
+    note
 }
 
 fn ms_to_samples(ms: u32) -> usize {

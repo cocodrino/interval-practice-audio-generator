@@ -11,6 +11,7 @@ pub enum Text {
     Instrument,
     GapVoice,
     GapBetween,
+    GapSong,
     Passes,
     NoteDuration,
     Generate,
@@ -20,6 +21,10 @@ pub enum Text {
     PickOne,
     SaveTitle,
     Saved,
+    Light,
+    Dark,
+    Session,
+    Timing,
 }
 
 pub fn text(language: Language, id: Text) -> &'static str {
@@ -42,6 +47,8 @@ pub fn text(language: Language, id: Text) -> &'static str {
         (Language::English, Text::GapVoice) => "Between voice and interval",
         (Language::Spanish, Text::GapBetween) => "Entre pasadas",
         (Language::English, Text::GapBetween) => "Between passes",
+        (Language::Spanish, Text::GapSong) => "Canción tras la pasada",
+        (Language::English, Text::GapSong) => "Song after the pass",
         (Language::Spanish, Text::Passes) => "Pasadas por bloque",
         (Language::English, Text::Passes) => "Passes per block",
         (Language::Spanish, Text::NoteDuration) => "Duración de cada nota",
@@ -60,5 +67,13 @@ pub fn text(language: Language, id: Text) -> &'static str {
         (Language::English, Text::SaveTitle) => "Save MP3",
         (Language::Spanish, Text::Saved) => "Guardado en",
         (Language::English, Text::Saved) => "Saved to",
+        (Language::Spanish, Text::Light) => "Claro",
+        (Language::English, Text::Light) => "Light",
+        (Language::Spanish, Text::Dark) => "Oscuro",
+        (Language::English, Text::Dark) => "Dark",
+        (Language::Spanish, Text::Session) => "Sesión",
+        (Language::English, Text::Session) => "Session",
+        (Language::Spanish, Text::Timing) => "Tiempos",
+        (Language::English, Text::Timing) => "Timing",
     }
 }

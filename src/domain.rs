@@ -175,7 +175,20 @@ impl Instrument {
 pub enum Segment {
     Voice(Interval),
     SilenceMs(u32),
-    Note { midi: u8, ms: u32 },
+    Note { midi: u8, ms: u32, gain: u8 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    Light,
+    Dark,
+}
+
+impl Default for ThemeChoice {
+    fn default() -> Self {
+        Self::Light
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -196,6 +209,11 @@ pub struct Settings {
     pub passes_per_block: u8,
     #[serde(default = "default_note_tenths")]
     pub note_tenths: u8,
+    #[serde(default = "default_gap_song")]
+    pub gap_song_secs: u8,
+    #[serde(default = "default_song_choice")]
+    pub song_choice: [u8; 13],
+    pub theme: ThemeChoice,
 }
 
 fn all_selected() -> [bool; 13] {
@@ -222,6 +240,14 @@ fn default_note_tenths() -> u8 {
     8
 }
 
+fn default_gap_song() -> u8 {
+    1
+}
+
+fn default_song_choice() -> [u8; 13] {
+    [0; 13]
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -234,6 +260,9 @@ impl Default for Settings {
             gap_between_secs: default_gap_between(),
             passes_per_block: default_passes(),
             note_tenths: default_note_tenths(),
+            gap_song_secs: default_gap_song(),
+            song_choice: default_song_choice(),
+            theme: ThemeChoice::Light,
         }
     }
 }
@@ -248,6 +277,10 @@ impl Settings {
         self.gap_between_secs = self.gap_between_secs.clamp(1, 10);
         self.passes_per_block = self.passes_per_block.clamp(1, 10);
         self.note_tenths = self.note_tenths.clamp(3, 10);
+        self.gap_song_secs = self.gap_song_secs.clamp(0, 10);
+        for choice in &mut self.song_choice {
+            *choice = (*choice).min(4);
+        }
         self
     }
 

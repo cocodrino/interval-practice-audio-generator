@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intervalos — cuatro interfaces</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Literata:opsz,wght@7..72,500;7..72,650&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Source+Sans+3:wght@400;600;650&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: #D4D0C8;
+    color: #1C1916;
+    font-family: "Source Sans 3", "Avenir Next", sans-serif;
+    line-height: 1.4;
+  }
+  .page { max-width: 980px; margin: 0 auto; padding: 36px 24px 80px; }
+  h1 { margin: 0 0 8px; font-size: 28px; font-weight: 650; letter-spacing: 0; }
+  .lede { margin: 0 0 16px; max-width: 46ch; font-size: 17px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 32px; }
+  nav a { color: inherit; text-underline-offset: 3px; }
+  .stage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 56px 32px;
+    justify-items: center;
+  }
+  .proposal { width: 420px; }
+  .proposal h2 { margin: 0 0 6px; font-size: 18px; font-weight: 650; }
+  .blurb { margin: 0 0 12px; max-width: 42ch; font-size: 15px; color: #3A342E; }
+  .foot { margin: 36px 0 0; max-width: 46ch; font-size: 15px; color: #3A342E; }
+  .frame {
+    width: 420px;
+    height: 840px;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(28, 25, 22, .16);
+    user-select: none;
+  }
+  .frame.glyph { border-radius: 28px; box-shadow: 0 22px 48px rgba(28, 25, 22, .32); }
+  .frame.score, .frame.take { outline: 1px solid rgba(20, 24, 28, .08); }
+  .app { height: 100%; display: flex; flex-direction: column; }
+  .frame button, .frame input { font: inherit; color: inherit; }
+  .frame button {
+    appearance: none;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: inherit;
+  }
+  .frame button:focus-visible, .frame input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+  .frame button:disabled { cursor: default; }
+  .go { width: 100%; height: 48px; font-size: 16px; }
+  .go:disabled { opacity: .38; }
+  .status { min-height: 1.25em; margin: 8px 0 0; font-size: 13px; }
+  .scroll, .list { flex: 1; min-height: 0; overflow: auto; }
+  .scroll { scrollbar-width: thin; }
+  .list { scrollbar-width: thin; }
+
+  /* Glyph — Nothing */
+  .glyph { color-scheme: dark; }
+  .glyph .app {
+    background: #000;
+    color: #fff;
+    padding: 20px 22px 16px;
+    font-family: "Space Grotesk", "Avenir Next", sans-serif;
+  }
+  .glyph .top, .score .top, .keys .top, .take .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .glyph .top strong { font-weight: 500; font-size: 15px; }
+  .glyph .lang { font-size: 13px; color: #9A9A9A; }
+  .glyph .focus { padding: 18px 0 6px; min-height: 92px; }
+  .glyph .lamps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 18px; }
+  .glyph .lamps i {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 10px rgba(255, 255, 255, .75);
+  }
+  .glyph .lamps i.bar { width: 64px; height: 8px; border-radius: 99px; }
+  .glyph.focus-off .lamps i { background: #3A3A3A; box-shadow: none; }
+  .glyph .focus-name { margin: 12px 0 0; font-size: 28px; font-weight: 500; line-height: 1.05; }
+  .glyph.focus-off .focus-name { color: #8D8D8D; }
+  .glyph .list { margin: 8px 0 12px; scrollbar-color: #333 transparent; }
+  .glyph .row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+    color: #8D8D8D;
+    font-size: 15px;
+  }
+  .glyph .row.on { color: #fff; }
+  .glyph .led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2A2A2A;
+    flex: none;
+  }
+  .glyph .row.on .led { background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .9); }
+  .glyph .dock {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid #1C1C1C;
+    padding-top: 12px;
+  }
+  .glyph .seg { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .glyph .seg button { color: #8D8D8D; font-size: 14px; }
+  .glyph .seg button[aria-checked="true"] { color: #fff; }
+  .glyph .seg button[aria-checked="true"]::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px #fff;
+    vertical-align: 1px;
+  }
+  .glyph .inst { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .glyph .inst button { color: #8D8D8D; font-size: 14px; }
+  .glyph .inst button[aria-checked="true"] { color: #fff; }
+  .glyph .slider { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 26px; }
+  .glyph .slider .lbl { flex: 1 0 42%; color: #9A9A9A; font-size: 13px; }
+  .glyph .slider b { font-weight: 500; font-size: 13px; min-width: 3.2ch; text-align: right; }
+  .glyph .dots { display: flex; gap: 1px; margin-left: auto; }
+  .glyph .dots button { width: 14px; height: 18px; position: relative; }
+  .glyph .dots button::before {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #2E2E2E;
+  }
+  .glyph .dots button.on::before { background: #fff; }
+  .glyph .go { border-radius: 999px; background: #fff; color: #000; font-weight: 500; }
+  .glyph.phase-playing .go { background: transparent; color: #fff; box-shadow: inset 0 0 0 1px #fff; }
+  .glyph .status { color: #C8C8C8; }
+  .glyph.phase-playing:not(.focus-off) .lamps i { animation: lamp 1.8s ease-in-out infinite; }
+  @keyframes lamp { 50% { opacity: .35; } }
+
+  /* Partitura */
+  .score { color-scheme: light; }
+  .score .app {
+    background: #F3F6F8;
+    color: #142033;
+    padding: 18px 20px 14px;
+    font-family: "Atkinson Hyperlegible", "Avenir Next", sans-serif;
+  }
+  .score .top strong, .score .hero-name, .score .nm, .score .go {
+    font-family: "Newsreader", Palatino, "Iowan Old Style", serif;
+  }
+  .score .top strong { font-size: 22px; font-weight: 500; }
+  .score .lang { font-size: 13px; color: #5C6B7A; }
+  .score .hero {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 16px;
+    align-items: center;
+    padding: 14px 0 12px;
+    border-bottom: 1px solid #D5DEE8;
+  }
+  .score.dir-Both .hero { grid-template-columns: 1fr; }
+  .score .staves { display: flex; gap: 18px; }
+  .score .example { display: none; }
+  .score.dir-Ascending .example[data-staff="Ascending"],
+  .score.dir-Descending .example[data-staff="Descending"],
+  .score.dir-Both .example { display: block; }
+  .score .ruler { position: relative; width: 96px; height: 108px; }
+  .score .tick {
+    position: absolute;
+    left: 0;
+    width: 16px;
+    height: 1px;
+    background: #B7C3D1;
+  }
+  .score .ruler i {
+    position: absolute;
+    width: 16px;
+    height: 12px;
+    border-radius: 50%;
+    background: #163A73;
+    transform: rotate(-18deg);
+    bottom: calc(var(--lift) * 8px);
+  }
+  .score .ruler i[data-n="1"] { left: 26px; }
+  .score .ruler i[data-n="2"] { left: 52px; }
+  .score.focus-off .ruler i { background: transparent; box-shadow: inset 0 0 0 1.5px #163A73; }
+  .score .ords {
+    display: flex;
+    width: 96px;
+    padding-left: 28px;
+    gap: 22px;
+    font-size: 11px;
+    color: #5C6B7A;
+  }
+  .score .example em { display: none; font-style: normal; font-size: 12px; color: #5C6B7A; }
+  .score.dir-Both .example em { display: block; }
+  .score .hero-name { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.02; }
+  .score.focus-off .hero-name { color: #5C6B7A; }
+  .score .hero-semi { margin: 4px 0 0; font-size: 13px; color: #5C6B7A; }
+  .score .list { margin: 6px 0; scrollbar-color: #C5D0DC transparent; }
+  .score .iv {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+    color: #8B97A6;
+  }
+  .score .iv.on { color: #142033; }
+  .score .nm { font-size: 18px; text-align: left; }
+  .score .nh { position: relative; width: 48px; height: 26px; flex: none; }
+  .score .nh i {
+    position: absolute;
+    bottom: 3px;
+    width: 11px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    transform: rotate(-18deg);
+  }
+  .score .nh i:first-child { left: 2px; }
+  .score .nh i:last-child { left: 22px; bottom: calc(3px + var(--semi) * 1.15px); }
+  .score .iv.on .nh i { background: currentColor; }
+  .score .dock {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-top: 1px solid #D5DEE8;
+    padding-top: 10px;
+  }
+  .score .seg { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+  .score .seg button { color: #5C6B7A; font-size: 14px; }
+  .score .seg button[aria-checked="true"] {
+    font-family: "Newsreader", Palatino, serif;
+    color: #142033;
+    font-size: 18px;
+    box-shadow: inset 0 -1px 0 #163A73;
+  }
+  .score .inst { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .score .inst button { color: #5C6B7A; font-size: 14px; }
+  .score .inst button[aria-checked="true"] { color: #142033; box-shadow: inset 0 -1px 0 #163A73; }
+  .score .ranges { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+  .score .range { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #3E4C5E; }
+  .score .range span { display: flex; justify-content: space-between; gap: 8px; }
+  .score .range b { font-weight: 700; }
+  .score .range input {
+    appearance: none;
+    width: 100%;
+    height: 16px;
+    background: transparent;
+    margin: 0;
+  }
+  .score .range input::-webkit-slider-runnable-track { height: 1px; background: #142033; }
+  .score .range input::-webkit-slider-thumb {
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    margin-top: -5px;
+    background: #163A73;
+    border: 0;
+    border-radius: 0;
+  }
+  .score .range input::-moz-range-track { height: 1px; background: #142033; border: 0; }
+  .score .range input::-moz-range-thumb { width: 10px; height: 10px; background: #163A73; border: 0; border-radius: 0; }
+  .score .go { background: #163A73; color: #fff; font-size: 20px; }
+  .score.phase-playing .go { background: transparent; color: #163A73; box-shadow: inset 0 0 0 1.5px #163A73; }
+  .score .status { color: #3E4C5E; }
+
+  /* Teclas */
+  .keys { color-scheme: dark; }
+  .keys .app {
+    background: #14110E;
+    color: #F3EBDF;
+    padding: 18px 18px 0;
+    font-family: "Figtree", "Avenir Next", sans-serif;
+  }
+  .keys .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .keys .brand { grid-column: 2; font-size: 26px; font-weight: 560; }
+  .keys .lang { grid-column: 3; justify-self: end; font-size: 13px; color: #A39888; }
+  .keys .brand, .keys .readout { font-family: "Fraunces", "Iowan Old Style", Palatino, serif; text-align: center; }
+  .keys .readout { margin: 14px 0 0; font-size: 34px; font-weight: 560; line-height: 1; }
+  .keys.focus-off .readout { color: #8A8074; }
+  .keys .semi { margin: 6px 0 0; text-align: center; color: #A39888; font-size: 13px; }
+  .keys .bed {
+    position: relative;
+    height: 214px;
+    margin-top: 16px;
+    background: #070605;
+    border-radius: 6px;
+    box-shadow: inset 0 10px 18px rgba(0, 0, 0, .55);
+  }
+  .keys .whites { display: flex; gap: 3px; height: 100%; padding: 10px 8px 8px; }
+  .keys .key { display: flex; align-items: flex-end; justify-content: center; font-size: 11px; }
+  .keys .key.white {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    height: 100%;
+    padding-bottom: 8px;
+    color: #4A3F34;
+    background: linear-gradient(#F6F1E8, #E4D9C8);
+    border-radius: 0 0 5px 5px;
+    box-shadow: inset 0 1px 0 #fff, inset 0 -8px 10px rgba(80, 50, 20, .08);
+  }
+  .keys .key.black {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    width: 32px;
+    height: 58%;
+    padding-bottom: 6px;
+    color: #E6DCCE;
+    background: linear-gradient(#3C342C, #16130F);
+    border-radius: 0 0 4px 4px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25);
+  }
+  .keys .key.on::after {
+    content: "";
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    bottom: 22px;
+    height: 3px;
+    border-radius: 2px;
+    background: #C6A36A;
+  }
+  .keys .key.black.on::after { bottom: 18px; }
+  .keys .key:active { transform: translateY(2px); }
+  .keys .dock {
+    margin-top: auto;
+    margin-left: -18px;
+    margin-right: -18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 18px 16px;
+    background: #1C1814;
+  }
+  .keys .switch { position: relative; padding: 3px; background: #0C0B09; border-radius: 6px; }
+  .keys .knob {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / 3);
+    background: #3A3228;
+    border-radius: 4px;
+    transform: translateX(calc(var(--i) * 100%));
+    transition: transform 160ms ease;
+  }
+  .keys .opts { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  .keys .opts button { height: 32px; color: #8A8074; font-size: 13px; text-align: center; }
+  .keys .opts button[aria-checked="true"] { color: #F3EBDF; }
+  .keys .seg { display: flex; gap: 16px; }
+  .keys .seg button { color: #8A8074; font-size: 14px; }
+  .keys .seg button[aria-checked="true"] { color: #F3EBDF; box-shadow: inset 0 -2px 0 #C6A36A; }
+  .keys .inst { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .keys .inst button { color: #8A8074; font-size: 14px; }
+  .keys .inst button[aria-checked="true"] { color: #F3EBDF; box-shadow: inset 0 -2px 0 #C6A36A; }
+  .keys .grooves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .keys .groove { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #A39888; }
+  .keys .groove span { display: flex; justify-content: space-between; gap: 6px; }
+  .keys .groove b { color: #F3EBDF; font-weight: 600; }
+  .keys .groove input { appearance: none; width: 100%; height: 16px; background: transparent; margin: 0; }
+  .keys .groove input::-webkit-slider-runnable-track { height: 2px; background: #3A3228; }
+  .keys .groove input::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: #C6A36A;
+    border: 2px solid #1A140C;
+  }
+  .keys .groove input::-moz-range-track { height: 2px; background: #3A3228; border: 0; }
+  .keys .groove input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #C6A36A; border: 2px solid #1A140C; }
+  .keys .go {
+    background: #C6A36A;
+    color: #1A140C;
+    border-radius: 4px;
+    font-weight: 650;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
+  }
+  .keys.phase-playing .go { background: transparent; color: #F3EBDF; box-shadow: inset 0 0 0 1px #C6A36A; }
+  .keys .status { color: #C8BBA8; }
+
+  /* Tanda */
+  .take { color-scheme: light; }
+  .take .app {
+    background: #E4EBE6;
+    color: #14221C;
+    padding: 18px 20px 14px;
+    font-family: "Source Sans 3", "Avenir Next", sans-serif;
+  }
+  .take .brand, .take .spoken, .take .word { font-family: "Literata", "Iowan Old Style", Palatino, serif; }
+  .take .brand { font-size: 22px; font-weight: 650; }
+  .take .lang { font-size: 13px; color: #3E5148; }
+  .take .pinned-seg { padding: 10px 0 4px; }
+  .take .scroll { scrollbar-color: #C5D2CB transparent; padding-right: 2px; }
+  .take .tape { position: relative; margin: 8px 0 4px 8px; padding-left: 20px; }
+  .take .tape::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+    background: #14221C;
+  }
+  .take .event { position: relative; padding: 7px 0; }
+  .take .event::before {
+    content: "";
+    position: absolute;
+    left: -20px;
+    top: 12px;
+    width: 7px;
+    height: 7px;
+    border: 1px solid #14221C;
+    border-radius: 50%;
+    background: #E4EBE6;
+  }
+  .take .k { display: block; font-size: 12px; color: #3E5148; }
+  .take .spoken { display: block; font-size: 22px; line-height: 1.15; }
+  .take.focus-off .spoken { color: #5E6F66; }
+  .take .stepper { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .take .stepper button {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px #14221C;
+    font-size: 14px;
+    line-height: 1;
+    text-align: center;
+  }
+  .take .stepper button:disabled { opacity: .3; }
+  .take .stepper b { font-weight: 650; min-width: 3.4ch; }
+  .take .notes [data-pair] { display: none; }
+  .take.dir-Ascending .notes [data-pair="Ascending"],
+  .take.dir-Descending .notes [data-pair="Descending"],
+  .take.dir-Both .notes [data-pair] { display: block; }
+  .take .notes em { display: none; font-style: normal; font-size: 12px; color: #3E5148; }
+  .take.dir-Both .notes em { display: block; margin-bottom: 4px; }
+  .take .notes svg { display: block; width: 220px; height: 78px; }
+  .take .words { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 12px 0 6px; }
+  .take .word { font-size: 17px; line-height: 1.4; color: #5E6F66; }
+  .take .word.on { color: #14221C; box-shadow: inset 0 -1px 0 currentColor; }
+  .take .dock {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid #C5D2CB;
+    padding-top: 10px;
+  }
+  .take .seg { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .take .seg button { color: #5E6F66; font-size: 15px; }
+  .take .seg button[aria-checked="true"] {
+    font-family: "Literata", Palatino, serif;
+    color: #14221C;
+    box-shadow: inset 0 -1px 0 #14221C;
+  }
+  .take .inst { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .take .inst button { color: #5E6F66; font-size: 14px; }
+  .take .inst button[aria-checked="true"] { color: #14221C; box-shadow: inset 0 -1px 0 #14221C; }
+  .take .go { background: #14221C; color: #E4EBE6; font-weight: 650; }
+  .take.phase-playing .go { background: transparent; color: #14221C; box-shadow: inset 0 0 0 1.5px #14221C; }
+  .take .status { color: #3E5148; }
+
+  @media (max-width: 960px) {
+    .stage { grid-template-columns: 1fr; }
+    .proposal, .frame { width: min(420px, 100%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .glyph.phase-playing .lamps i { animation: none; }
+    .keys .knob { transition: none; }
+    .keys .key:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Intervalos</h1>
+  <p class="lede">Cuatro formas de armar la misma tanda. Prueba los controles y dime cuál seguimos.</p>
+  <nav>
+    <a href="#glyph">Glyph</a>
+    <a href="#partitura">Partitura</a>
+    <a href="#teclas">Teclas</a>
+    <a href="#tanda">Tanda</a>
+  </nav>
+  <div class="stage">
+    <article class="proposal" id="glyph">
+      <h2>Glyph</h2>
+      <p class="blurb">Negro y luces, como la parte de atrás de un Nothing Phone. El intervalo que miras se enciende: un punto por semitono.</p>
+      <div class="frame glyph dir-Ascending">
+        <div class="app">
+          <header class="top">
+            <strong data-i18n="title">Intervalos</strong>
+            <button type="button" class="lang" data-lang>Español</button>
+          </header>
+          <div class="focus">
+            <div class="lamps" data-glyph aria-hidden="true"></div>
+            <p class="focus-name" data-focus-name>quinta justa</p>
+          </div>
+          <div class="list" data-iv-list="glyph" role="group" aria-label="Intervalos"></div>
+          <div class="dock">
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-direction="Ascending" data-i18n="asc">Ascendente</button>
+              <button type="button" role="radio" data-direction="Descending" data-i18n="desc">Descendente</button>
+              <button type="button" role="radio" data-direction="Both" data-i18n="both">Ambas</button>
+            </div>
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-voice="1" data-i18n="voiceFirst">Voz primero</button>
+              <button type="button" role="radio" data-voice="0" data-i18n="voiceAfter">Voz después</button>
+            </div>
+            <div class="inst" role="radiogroup">
+              <button type="button" role="radio" data-instrument="Piano">piano</button>
+              <button type="button" role="radio" data-instrument="Guitar">guitarra</button>
+              <button type="button" role="radio" data-instrument="Flute">flauta</button>
+              <button type="button" role="radio" data-instrument="Violin">violín</button>
+              <button type="button" role="radio" data-instrument="Clarinet">clarinete</button>
+              <button type="button" role="radio" data-instrument="Marimba">marimba</button>
+            </div>
+            <div class="slider"><span class="lbl" data-i18n="gapVoice">Entre voz e intervalo</span><b data-val="gapVoice">2 s</b><span class="dots" data-dots="gapVoice"></span></div>
+            <div class="slider"><span class="lbl" data-i18n="gapBetween">Entre pasadas</span><b data-val="gapBetween">3 s</b><span class="dots" data-dots="gapBetween"></span></div>
+            <div class="slider"><span class="lbl" data-i18n="passes">Pasadas por bloque</span><b data-val="passes">2</b><span class="dots" data-dots="passes"></span></div>
+            <div class="slider"><span class="lbl" data-i18n="note">Duración de cada nota</span><b data-val="note">0.8 s</b><span class="dots" data-dots="note"></span></div>
+            <button type="button" class="go" data-generate>Generar MP3</button>
+            <p class="status" data-status aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="proposal" id="partitura">
+      <h2>Partitura</h2>
+      <p class="blurb">Papel y tinta. A la izquierda, las dos notas sobre una regla de semitonos. A la derecha, el nombre.</p>
+      <div class="frame score dir-Ascending">
+        <div class="app">
+          <header class="top">
+            <strong data-i18n="title">Intervalos</strong>
+            <button type="button" class="lang" data-lang>Español</button>
+          </header>
+          <div class="hero">
+            <div class="staves">
+              <div class="example" data-staff="Ascending">
+                <div class="ruler"></div>
+                <div class="ords"><span>1</span><span>2</span></div>
+                <em data-i18n="asc">Ascendente</em>
+              </div>
+              <div class="example" data-staff="Descending">
+                <div class="ruler"></div>
+                <div class="ords"><span>1</span><span>2</span></div>
+                <em data-i18n="desc">Descendente</em>
+              </div>
+            </div>
+            <div class="hero-copy">
+              <p class="hero-name" data-focus-name>quinta justa</p>
+              <p class="hero-semi" data-semi>7 semitonos</p>
+            </div>
+          </div>
+          <div class="list" data-iv-list="score" role="group" aria-label="Intervalos"></div>
+          <div class="dock">
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-direction="Ascending" data-i18n="asc">Ascendente</button>
+              <button type="button" role="radio" data-direction="Descending" data-i18n="desc">Descendente</button>
+              <button type="button" role="radio" data-direction="Both" data-i18n="both">Ambas</button>
+            </div>
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-voice="1" data-i18n="voiceFirst">Voz primero</button>
+              <button type="button" role="radio" data-voice="0" data-i18n="voiceAfter">Voz después</button>
+            </div>
+            <div class="inst" role="radiogroup">
+              <button type="button" role="radio" data-instrument="Piano">piano</button>
+              <button type="button" role="radio" data-instrument="Guitar">guitarra</button>
+              <button type="button" role="radio" data-instrument="Flute">flauta</button>
+              <button type="button" role="radio" data-instrument="Violin">violín</button>
+              <button type="button" role="radio" data-instrument="Clarinet">clarinete</button>
+              <button type="button" role="radio" data-instrument="Marimba">marimba</button>
+            </div>
+            <div class="ranges">
+              <label class="range"><span><span data-i18n="gapVoice">Entre voz e intervalo</span><b data-val="gapVoice">2 s</b></span><input type="range" min="1" max="10" value="2" data-range="gapVoice"></label>
+              <label class="range"><span><span data-i18n="gapBetween">Entre pasadas</span><b data-val="gapBetween">3 s</b></span><input type="range" min="1" max="10" value="3" data-range="gapBetween"></label>
+              <label class="range"><span><span data-i18n="passes">Pasadas por bloque</span><b data-val="passes">2</b></span><input type="range" min="1" max="10" value="2" data-range="passes"></label>
+              <label class="range"><span><span data-i18n="note">Duración de cada nota</span><b data-val="note">0.8 s</b></span><input type="range" min="3" max="10" value="8" data-range="note"></label>
+            </div>
+            <button type="button" class="go" data-generate>Generar MP3</button>
+            <p class="status" data-status aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="proposal" id="teclas">
+      <h2>Teclas</h2>
+      <p class="blurb">Una caja de instrumento. Los intervalos son teclas, del unísono a la octava. El latón genera el MP3.</p>
+      <div class="frame keys dir-Ascending">
+        <div class="app">
+          <header class="top">
+            <strong class="brand" data-i18n="title">Intervalos</strong>
+            <button type="button" class="lang" data-lang>Español</button>
+          </header>
+          <p class="readout" data-focus-name>quinta justa</p>
+          <p class="semi" data-semi>7 semitonos</p>
+          <div class="bed" role="group" aria-label="Intervalos">
+            <div class="whites">
+              <button type="button" class="key white" data-interval="0"><span data-abbr>U</span></button>
+              <button type="button" class="key white" data-interval="2"><span data-abbr>2M</span></button>
+              <button type="button" class="key white on" data-interval="4"><span data-abbr>3M</span></button>
+              <button type="button" class="key white on" data-interval="5"><span data-abbr>4J</span></button>
+              <button type="button" class="key white on" data-interval="7"><span data-abbr>5J</span></button>
+              <button type="button" class="key white" data-interval="9"><span data-abbr>6M</span></button>
+              <button type="button" class="key white" data-interval="11"><span data-abbr>7M</span></button>
+              <button type="button" class="key white on" data-interval="12"><span data-abbr>8J</span></button>
+            </div>
+            <button type="button" class="key black" data-interval="1"><span data-abbr>2m</span></button>
+            <button type="button" class="key black on" data-interval="3"><span data-abbr>3m</span></button>
+            <button type="button" class="key black" data-interval="6"><span data-abbr>TT</span></button>
+            <button type="button" class="key black" data-interval="8"><span data-abbr>6m</span></button>
+            <button type="button" class="key black" data-interval="10"><span data-abbr>7m</span></button>
+          </div>
+          <div class="dock">
+            <div class="switch" style="--i:0">
+              <span class="knob" aria-hidden="true"></span>
+              <div class="opts" role="radiogroup">
+                <button type="button" role="radio" data-direction="Ascending" data-i18n="asc">Ascendente</button>
+                <button type="button" role="radio" data-direction="Descending" data-i18n="desc">Descendente</button>
+                <button type="button" role="radio" data-direction="Both" data-i18n="both">Ambas</button>
+              </div>
+            </div>
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-voice="1" data-i18n="voiceFirst">Voz primero</button>
+              <button type="button" role="radio" data-voice="0" data-i18n="voiceAfter">Voz después</button>
+            </div>
+            <div class="inst" role="radiogroup">
+              <button type="button" role="radio" data-instrument="Piano">piano</button>
+              <button type="button" role="radio" data-instrument="Guitar">guitarra</button>
+              <button type="button" role="radio" data-instrument="Flute">flauta</button>
+              <button type="button" role="radio" data-instrument="Violin">violín</button>
+              <button type="button" role="radio" data-instrument="Clarinet">clarinete</button>
+              <button type="button" role="radio" data-instrument="Marimba">marimba</button>
+            </div>
+            <div class="grooves">
+              <label class="groove"><span><span data-i18n="gapVoice">Entre voz e intervalo</span><b data-val="gapVoice">2 s</b></span><input type="range" min="1" max="10" value="2" data-range="gapVoice"></label>
+              <label class="groove"><span><span data-i18n="gapBetween">Entre pasadas</span><b data-val="gapBetween">3 s</b></span><input type="range" min="1" max="10" value="3" data-range="gapBetween"></label>
+              <label class="groove"><span><span data-i18n="passes">Pasadas por bloque</span><b data-val="passes">2</b></span><input type="range" min="1" max="10" value="2" data-range="passes"></label>
+              <label class="groove"><span><span data-i18n="note">Duración de cada nota</span><b data-val="note">0.8 s</b></span><input type="range" min="3" max="10" value="8" data-range="note"></label>
+            </div>
+            <button type="button" class="go" data-generate>Generar MP3</button>
+            <p class="status" data-status aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="proposal" id="tanda">
+      <h2>Tanda</h2>
+      <p class="blurb">La pasada, en el orden en que se oye: la voz, la espera, las dos notas y la espera siguiente. Los tiempos se cambian ahí.</p>
+      <div class="frame take dir-Ascending">
+        <div class="app">
+          <header class="top">
+            <strong class="brand" data-i18n="title">Intervalos</strong>
+            <button type="button" class="lang" data-lang>Español</button>
+          </header>
+          <div class="pinned-seg">
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-direction="Ascending" data-i18n="asc">Ascendente</button>
+              <button type="button" role="radio" data-direction="Descending" data-i18n="desc">Descendente</button>
+              <button type="button" role="radio" data-direction="Both" data-i18n="both">Ambas</button>
+            </div>
+          </div>
+          <div class="scroll">
+            <div class="tape" data-tape>
+              <div class="event voice" data-voice-block>
+                <span class="k" data-i18n="voice">Voz</span>
+                <span class="spoken" data-spoken>quinta justa</span>
+              </div>
+              <div class="event wait" data-wait="gapVoice">
+                <span class="k" data-i18n="gapVoice">Entre voz e intervalo</span>
+                <span class="stepper">
+                  <button type="button" data-step="gapVoice" data-by="-1">−</button>
+                  <b data-val="gapVoice">2 s</b>
+                  <button type="button" data-step="gapVoice" data-by="1">+</button>
+                </span>
+              </div>
+              <div class="event notes" data-notes>
+                <div data-pair="Ascending">
+                  <em data-i18n="asc">Ascendente</em>
+                  <svg viewBox="0 0 200 74" aria-hidden="true">
+                    <line data-join stroke="currentColor" stroke-width="1"/>
+                    <circle data-c1 r="7" fill="#C4552A"/>
+                    <circle data-c2 r="7" fill="#C4552A"/>
+                    <text data-t1 fill="currentColor" font-size="11" font-family="Source Sans 3, sans-serif">1</text>
+                    <text data-t2 fill="currentColor" font-size="11" font-family="Source Sans 3, sans-serif">2</text>
+                  </svg>
+                </div>
+                <div data-pair="Descending">
+                  <em data-i18n="desc">Descendente</em>
+                  <svg viewBox="0 0 200 74" aria-hidden="true">
+                    <line data-join stroke="currentColor" stroke-width="1"/>
+                    <circle data-c1 r="7" fill="#C4552A"/>
+                    <circle data-c2 r="7" fill="#C4552A"/>
+                    <text data-t1 fill="currentColor" font-size="11" font-family="Source Sans 3, sans-serif">1</text>
+                    <text data-t2 fill="currentColor" font-size="11" font-family="Source Sans 3, sans-serif">2</text>
+                  </svg>
+                </div>
+                <span class="k" data-i18n="note">Duración de cada nota</span>
+                <span class="stepper">
+                  <button type="button" data-step="note" data-by="-1">−</button>
+                  <b data-val="note">0.8 s</b>
+                  <button type="button" data-step="note" data-by="1">+</button>
+                </span>
+              </div>
+              <div class="event wait" data-wait="gapBetween">
+                <span class="k" data-i18n="gapBetween">Entre pasadas</span>
+                <span class="stepper">
+                  <button type="button" data-step="gapBetween" data-by="-1">−</button>
+                  <b data-val="gapBetween">3 s</b>
+                  <button type="button" data-step="gapBetween" data-by="1">+</button>
+                </span>
+              </div>
+              <div class="event times" data-times>
+                <span class="k" data-i18n="passes">Pasadas por bloque</span>
+                <span class="stepper">
+                  <button type="button" data-step="passes" data-by="-1">−</button>
+                  <b data-val="passes">2</b>
+                  <button type="button" data-step="passes" data-by="1">+</button>
+                </span>
+              </div>
+            </div>
+            <div class="words" data-iv-list="word" role="group" aria-label="Intervalos"></div>
+          </div>
+          <div class="dock">
+            <div class="seg" role="radiogroup">
+              <button type="button" role="radio" data-voice="1" data-i18n="voiceFirst">Voz primero</button>
+              <button type="button" role="radio" data-voice="0" data-i18n="voiceAfter">Voz después</button>
+            </div>
+            <div class="inst" role="radiogroup">
+              <button type="button" role="radio" data-instrument="Piano">piano</button>
+              <button type="button" role="radio" data-instrument="Guitar">guitarra</button>
+              <button type="button" role="radio" data-instrument="Flute">flauta</button>
+              <button type="button" role="radio" data-instrument="Violin">violín</button>
+              <button type="button" role="radio" data-instrument="Clarinet">clarinete</button>
+              <button type="button" role="radio" data-instrument="Marimba">marimba</button>
+            </div>
+            <button type="button" class="go" data-generate>Generar MP3</button>
+            <p class="status" data-status aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </article>
+  </div>
+  <p class="foot">Las cuatro hacen lo mismo. Nada está conectado al generador: es para elegir la dirección visual.</p>
+</main>
+<script>
+const IV = [
+  { es: "unísono", en: "unison", semi: 0, esA: "U", enA: "U" },
+  { es: "segunda menor", en: "minor second", semi: 1, esA: "2m", enA: "m2" },
+  { es: "segunda mayor", en: "major second", semi: 2, esA: "2M", enA: "M2" },
+  { es: "tercera menor", en: "minor third", semi: 3, esA: "3m", enA: "m3" },
+  { es: "tercera mayor", en: "major third", semi: 4, esA: "3M", enA: "M3" },
+  { es: "cuarta justa", en: "perfect fourth", semi: 5, esA: "4J", enA: "P4" },
+  { es: "tritono", en: "tritone", semi: 6, esA: "TT", enA: "TT" },
+  { es: "quinta justa", en: "perfect fifth", semi: 7, esA: "5J", enA: "P5" },
+  { es: "sexta menor", en: "minor sixth", semi: 8, esA: "6m", enA: "m6" },
+  { es: "sexta mayor", en: "major sixth", semi: 9, esA: "6M", enA: "M6" },
+  { es: "séptima menor", en: "minor seventh", semi: 10, esA: "7m", enA: "m7" },
+  { es: "séptima mayor", en: "major seventh", semi: 11, esA: "7M", enA: "M7" },
+  { es: "octava justa", en: "perfect octave", semi: 12, esA: "8J", enA: "P8" },
+];
+const INST = [
+  { id: "Piano", es: "piano", en: "piano" },
+  { id: "Guitar", es: "guitarra", en: "guitar" },
+  { id: "Flute", es: "flauta", en: "flute" },
+  { id: "Violin", es: "violín", en: "violin" },
+  { id: "Clarinet", es: "clarinete", en: "clarinet" },
+  { id: "Marimba", es: "marimba", en: "marimba" },
+];
+const STR = {
+  es: {
+    title: "Intervalos", asc: "Ascendente", desc: "Descendente", both: "Ambas",
+    voiceFirst: "Voz primero", voiceAfter: "Voz después", voice: "Voz",
+    gapVoice: "Entre voz e intervalo", gapBetween: "Entre pasadas",
+    passes: "Pasadas por bloque", note: "Duración de cada nota",
+    generate: "Generar MP3", generating: "Generando…", playing: "Reproduciendo",
+    stop: "Detener", pickOne: "Marca al menos un intervalo.",
+    semi: (n) => (n === 1 ? "1 semitono" : n + " semitonos"),
+    more: "Más", less: "Menos", lang: "Español",
+    instrument: "Instrumento", direction: "Dirección", voiceOrder: "Orden de la voz",
+  },
+  en: {
+    title: "Intervals", asc: "Ascending", desc: "Descending", both: "Both",
+    voiceFirst: "Voice first", voiceAfter: "Voice after", voice: "Voice",
+    gapVoice: "Between voice and interval", gapBetween: "Between passes",
+    passes: "Passes per block", note: "Note duration",
+    generate: "Generate MP3", generating: "Generating…", playing: "Playing",
+    stop: "Stop", pickOne: "Select at least one interval.",
+    semi: (n) => (n === 1 ? "1 semitone" : n + " semitones"),
+    more: "More", less: "Less", lang: "English",
+    instrument: "Instrument", direction: "Direction", voiceOrder: "Voice order",
+  },
+};
+const SPECS = {
+  gapVoice: { min: 1, max: 10 },
+  gapBetween: { min: 1, max: 10 },
+  passes: { min: 1, max: 10 },
+  note: { min: 3, max: 10 },
+};
+const START = [3, 4, 5, 7, 12];
+
+function display(key, value) {
+  if (key === "note") return (value / 10).toFixed(1) + " s";
+  if (key === "passes") return String(value);
+  return value + " s";
+}
+
+function fresh() {
+  return {
+    selected: IV.map((_, i) => START.includes(i)),
+    focus: 7,
+    direction: "Ascending",
+    voiceFirst: true,
+    language: "es",
+    instrument: "Piano",
+    gapVoice: 2,
+    gapBetween: 3,
+    passes: 2,
+    note: 8,
+    phase: "idle",
+    timer: 0,
+  };
+}
+
+function build(root) {
+  root.querySelectorAll("[data-iv-list]").forEach((list) => {
+    const kind = list.dataset.ivList;
+    IV.forEach((iv, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.interval = String(i);
+      btn.setAttribute("aria-pressed", "false");
+      if (kind === "glyph") {
+        btn.className = "row";
+        btn.innerHTML = '<span data-name></span><i class="led" aria-hidden="true"></i>';
+      } else if (kind === "score") {
+        btn.className = "iv";
+        btn.innerHTML = `<span class="nm" data-name></span><span class="nh" style="--semi:${iv.semi}" aria-hidden="true"><i></i><i></i></span>`;
+      } else {
+        btn.className = "word";
+        btn.innerHTML = "<span data-name></span>";
+      }
+      list.appendChild(btn);
+    });
+  });
+  root.querySelectorAll("[data-dots]").forEach((holder) => {
+    const key = holder.dataset.dots;
+    const spec = SPECS[key];
+    for (let v = spec.min; v <= spec.max; v++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.set = key;
+      btn.dataset.val = String(v);
+      holder.appendChild(btn);
+    }
+  });
+  root.querySelectorAll(".ruler").forEach((ruler) => {
+    for (let s = 0; s <= 12; s++) {
+      const tick = document.createElement("span");
+      tick.className = "tick";
+      tick.style.bottom = (6 + s * 8) + "px";
+      ruler.appendChild(tick);
+    }
+    const a = document.createElement("i");
+    const b = document.createElement("i");
+    a.dataset.n = "1";
+    b.dataset.n = "2";
+    ruler.appendChild(a);
+    ruler.appendChild(b);
+  });
+}
+
+function drawPair(svg, semi, ascending, on) {
+  const dx = semi * 8;
+  const low = 100 - dx / 2;
+  const high = 100 + dx / 2;
+  const x1 = ascending ? low : high;
+  const x2 = ascending ? high : low;
+  const y1 = 16;
+  const y2 = 56;
+  const c1 = svg.querySelector("[data-c1]");
+  const c2 = svg.querySelector("[data-c2]");
+  c1.setAttribute("cx", x1);
+  c1.setAttribute("cy", y1);
+  c2.setAttribute("cx", x2);
+  c2.setAttribute("cy", y2);
+  c1.setAttribute("fill", on ? "#C4552A" : "none");
+  c2.setAttribute("fill", on ? "#C4552A" : "none");
+  c1.setAttribute("stroke", on ? "none" : "#C4552A");
+  c2.setAttribute("stroke", on ? "none" : "#C4552A");
+  c1.setAttribute("stroke-width", on ? "0" : "1.5");
+  c2.setAttribute("stroke-width", on ? "0" : "1.5");
+  const join = svg.querySelector("[data-join]");
+  join.setAttribute("x1", x1);
+  join.setAttribute("y1", y1);
+  join.setAttribute("x2", x2);
+  join.setAttribute("y2", y2);
+  const t1 = svg.querySelector("[data-t1]");
+  const t2 = svg.querySelector("[data-t2]");
+  t1.setAttribute("x", x1 + 12);
+  t1.setAttribute("y", y1 + 4);
+  t2.setAttribute("x", x2 + 12);
+  t2.setAttribute("y", y2 + 4);
+}
+
+function placeBlackKeys(root) {
+  const bed = root.querySelector(".bed");
+  if (!bed) return;
+  const after = { 1: 0, 3: 2, 6: 5, 8: 7, 10: 9 };
+  const br = bed.getBoundingClientRect();
+  if (br.width === 0) return;
+  bed.querySelectorAll(".key.black").forEach((key) => {
+    const white = bed.querySelector(`.key.white[data-interval="${after[+key.dataset.interval]}"]`);
+    if (!white) return;
+    const wr = white.getBoundingClientRect();
+    const width = key.getBoundingClientRect().width || 32;
+    key.style.left = (wr.right - br.left + 1.5 - width / 2) + "px";
+  });
+}
+
+function render(root, state) {
+  const lang = state.language;
+  const t = STR[lang];
+  const iv = IV[state.focus];
+  const onFocus = state.selected[state.focus];
+  root.classList.toggle("focus-off", !onFocus);
+  root.classList.remove("dir-Ascending", "dir-Descending", "dir-Both", "phase-idle", "phase-generating", "phase-playing");
+  root.classList.add("dir-" + state.direction, "phase-" + state.phase);
+
+  root.querySelectorAll("[data-i18n]").forEach((el) => {
+    const value = t[el.dataset.i18n];
+    if (typeof value === "string") el.textContent = value;
+  });
+  const langBtn = root.querySelector("[data-lang]");
+  if (langBtn) langBtn.textContent = t.lang;
+
+  root.querySelectorAll("[data-interval]").forEach((el) => {
+    const i = +el.dataset.interval;
+    const on = state.selected[i];
+    el.classList.toggle("on", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+    const name = el.querySelector("[data-name]");
+    if (name) name.textContent = IV[i][lang];
+    const abbr = el.querySelector("[data-abbr]");
+    if (abbr) abbr.textContent = lang === "es" ? IV[i].esA : IV[i].enA;
+    if (el.classList.contains("key")) el.title = IV[i][lang];
+  });
+
+  root.querySelectorAll("[data-direction]").forEach((btn) => {
+    btn.setAttribute("aria-checked", btn.dataset.direction === state.direction ? "true" : "false");
+  });
+  root.querySelectorAll("[data-voice]").forEach((btn) => {
+    const on = (btn.dataset.voice === "1") === state.voiceFirst;
+    btn.setAttribute("aria-checked", on ? "true" : "false");
+  });
+  root.querySelectorAll("[data-instrument]").forEach((btn) => {
+    const item = INST.find((x) => x.id === btn.dataset.instrument);
+    btn.textContent = item[lang];
+    btn.setAttribute("aria-checked", state.instrument === item.id ? "true" : "false");
+  });
+  root.querySelectorAll('[role="radiogroup"]').forEach((group) => {
+    const kind = group.querySelector("[data-direction]")
+      ? "direction"
+      : group.querySelector("[data-voice]")
+        ? "voiceOrder"
+        : group.querySelector("[data-instrument]")
+          ? "instrument"
+          : "";
+    if (kind) group.setAttribute("aria-label", t[kind]);
+  });
+
+  const sw = root.querySelector(".switch");
+  if (sw) sw.style.setProperty("--i", ["Ascending", "Descending", "Both"].indexOf(state.direction));
+
+  root.querySelectorAll("[data-val]").forEach((el) => {
+    el.textContent = display(el.dataset.val, state[el.dataset.val]);
+  });
+  root.querySelectorAll("[data-range]").forEach((input) => {
+    const key = input.dataset.range;
+    if (input.value !== String(state[key])) input.value = state[key];
+  });
+  root.querySelectorAll("[data-set]").forEach((btn) => {
+    btn.classList.toggle("on", +btn.dataset.val <= state[btn.dataset.set]);
+    btn.setAttribute("aria-label", display(btn.dataset.set, +btn.dataset.val));
+    btn.setAttribute("aria-pressed", btn.dataset.val === String(state[btn.dataset.set]) ? "true" : "false");
+  });
+  root.querySelectorAll("[data-step]").forEach((btn) => {
+    const key = btn.dataset.step;
+    const next = state[key] + +btn.dataset.by;
+    btn.disabled = next < SPECS[key].min || next > SPECS[key].max;
+    btn.setAttribute("aria-label", btn.dataset.by === "1" ? t.more : t.less);
+  });
+
+  const focusName = root.querySelector("[data-focus-name]");
+  if (focusName) focusName.textContent = iv[lang];
+  const semi = root.querySelector("[data-semi]");
+  if (semi) semi.textContent = t.semi(iv.semi);
+  const spoken = root.querySelector("[data-spoken]");
+  if (spoken) spoken.textContent = iv[lang];
+
+  const lamps = root.querySelector("[data-glyph]");
+  if (lamps) {
+    const mark = state.focus + ":" + (onFocus ? "1" : "0");
+    if (lamps.dataset.for !== mark) {
+      lamps.dataset.for = mark;
+      lamps.replaceChildren();
+      if (iv.semi === 0) {
+        const bar = document.createElement("i");
+        bar.className = "bar";
+        lamps.appendChild(bar);
+      } else {
+        for (let n = 0; n < iv.semi; n++) lamps.appendChild(document.createElement("i"));
+      }
+    }
+  }
+
+  root.querySelectorAll("[data-staff]").forEach((staff) => {
+    const semiN = iv.semi;
+    const descending = staff.dataset.staff === "Descending";
+    const lifts = descending ? [semiN, 0] : [0, semiN];
+    staff.querySelectorAll(".ruler i").forEach((note, index) => {
+      note.style.setProperty("--lift", lifts[index]);
+    });
+  });
+
+  const tape = root.querySelector("[data-tape]");
+  if (tape) {
+    const orderKey = state.voiceFirst ? "1" : "0";
+    if (tape.dataset.order !== orderKey) {
+      tape.dataset.order = orderKey;
+      const voice = tape.querySelector("[data-voice-block]");
+      const gapV = tape.querySelector('[data-wait="gapVoice"]');
+      const notes = tape.querySelector("[data-notes]");
+      const gapB = tape.querySelector('[data-wait="gapBetween"]');
+      const times = tape.querySelector("[data-times]");
+      const nodes = state.voiceFirst
+        ? [voice, gapV, notes, gapB, times]
+        : [notes, gapV, voice, gapB, times];
+      nodes.forEach((node) => tape.appendChild(node));
+    }
+    root.querySelectorAll("[data-pair] svg").forEach((svg) => {
+      const dir = svg.closest("[data-pair]").dataset.pair;
+      drawPair(svg, iv.semi, dir === "Ascending", onFocus);
+    });
+  }
+
+  const any = state.selected.some(Boolean);
+  const go = root.querySelector("[data-generate]");
+  if (state.phase === "playing") {
+    go.textContent = t.stop;
+    go.disabled = false;
+  } else if (state.phase === "generating") {
+    go.textContent = t.generating;
+    go.disabled = true;
+  } else {
+    go.textContent = t.generate;
+    go.disabled = !any;
+  }
+  const status = root.querySelector("[data-status]");
+  if (!any && state.phase === "idle") status.textContent = t.pickOne;
+  else if (state.phase === "generating") status.textContent = t.generating;
+  else if (state.phase === "playing") status.textContent = t.playing;
+  else status.textContent = "";
+}
+
+function mount(root) {
+  const state = fresh();
+  build(root);
+  root.addEventListener("click", (event) => {
+    const interval = event.target.closest("[data-interval]");
+    const direction = event.target.closest("[data-direction]");
+    const voice = event.target.closest("[data-voice]");
+    const instrument = event.target.closest("[data-instrument]");
+    const set = event.target.closest("[data-set]");
+    const step = event.target.closest("[data-step]");
+    const langHit = event.target.closest("[data-lang]");
+    const go = event.target.closest("[data-generate]");
+    if (interval && root.contains(interval)) {
+      const i = +interval.dataset.interval;
+      state.selected[i] = !state.selected[i];
+      state.focus = i;
+    } else if (direction && root.contains(direction)) {
+      state.direction = direction.dataset.direction;
+    } else if (voice && root.contains(voice)) {
+      state.voiceFirst = voice.dataset.voice === "1";
+    } else if (instrument && root.contains(instrument)) {
+      state.instrument = instrument.dataset.instrument;
+    } else if (set && root.contains(set)) {
+      state[set.dataset.set] = +set.dataset.val;
+    } else if (step && root.contains(step) && !step.disabled) {
+      const key = step.dataset.step;
+      const next = state[key] + +step.dataset.by;
+      if (next >= SPECS[key].min && next <= SPECS[key].max) state[key] = next;
+    } else if (langHit && root.contains(langHit)) {
+      state.language = state.language === "es" ? "en" : "es";
+    } else if (go && root.contains(go)) {
+      if (state.phase === "playing") {
+        state.phase = "idle";
+      } else if (state.phase === "idle" && state.selected.some(Boolean)) {
+        state.phase = "generating";
+        clearTimeout(state.timer);
+        state.timer = setTimeout(() => {
+          state.phase = "playing";
+          render(root, state);
+        }, 650);
+      }
+    } else {
+      return;
+    }
+    render(root, state);
+  });
+  root.addEventListener("input", (event) => {
+    const input = event.target.closest("[data-range]");
+    if (!input || !root.contains(input)) return;
+    state[input.dataset.range] = +input.value;
+    render(root, state);
+  });
+  root.addEventListener("pointerover", (event) => {
+    const hit = event.target.closest("[data-interval]");
+    if (!hit || !root.contains(hit)) return;
+    const i = +hit.dataset.interval;
+    if (state.focus === i) return;
+    state.focus = i;
+    render(root, state);
+  });
+  render(root, state);
+  if (root.querySelector(".bed")) {
+    const place = () => placeBlackKeys(root);
+    requestAnimationFrame(place);
+    new ResizeObserver(place).observe(root.querySelector(".bed"));
+  }
+}
+
+document.querySelectorAll(".frame").forEach(mount);
+</script>
+</body>
+</html>

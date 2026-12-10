@@ -1,4 +1,5 @@
 use crate::domain::{Direction, Interval, MIDI_B5, MIDI_C3, Segment, Settings};
+use crate::songs::{MELODY_GAP_MS, melody};
 
 const NOTE_GAP_MS: u32 = 100;
 
@@ -58,11 +59,13 @@ pub fn plan_tanda(settings: &Settings, roll: &mut impl FnMut(usize) -> usize) ->
                 Segment::Note {
                     midi: first,
                     ms: note_ms,
+                    gain: 100,
                 },
                 Segment::SilenceMs(NOTE_GAP_MS),
                 Segment::Note {
                     midi: second,
                     ms: note_ms,
+                    gain: 100,
                 },
             ];
             if settings.voice_first {
@@ -74,6 +77,13 @@ pub fn plan_tanda(settings: &Settings, roll: &mut impl FnMut(usize) -> usize) ->
                 segments.push(Segment::SilenceMs(voice_gap));
                 segments.push(Segment::Voice(block.interval));
             }
+            push_song(
+                &mut segments,
+                block.interval,
+                settings.song_choice[block.interval as usize],
+                first,
+                u32::from(settings.gap_song_secs) * 1000,
+            );
             pass_index += 1;
             if pass_index != total_passes {
                 segments.push(Segment::SilenceMs(between));
@@ -81,6 +91,28 @@ pub fn plan_tanda(settings: &Settings, roll: &mut impl FnMut(usize) -> usize) ->
         }
     }
     segments
+}
+
+fn push_song(
+    segments: &mut Vec<Segment>,
+    interval: Interval,
+    choice: u8,
+    start_midi: u8,
+    gap_ms: u32,
+) {
+    if gap_ms > 0 {
+        segments.push(Segment::SilenceMs(gap_ms));
+    }
+    for (note_index, note) in melody(interval, choice, start_midi).into_iter().enumerate() {
+        if note_index > 0 {
+            segments.push(Segment::SilenceMs(MELODY_GAP_MS));
+        }
+        segments.push(Segment::Note {
+            midi: note.midi,
+            ms: note.ms,
+            gain: if note.loud { 100 } else { 42 },
+        });
+    }
 }
 
 fn pick_lower(interval: Interval, roll: &mut impl FnMut(usize) -> usize) -> u8 {
