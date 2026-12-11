@@ -1,22 +1,24 @@
 use std::path::PathBuf;
 
 use intervalos::{
-    Direction, Instrument, Interval, Language, Settings, VoiceSource, generate_mp3, render_note,
-    render_tanda, write_mp3,
+    Direction, Instrument, Interval, Language, Settings, VoiceSource, generate_mp3, melody,
+    render_melody, render_note, render_tanda, write_mp3, write_tanda_preview,
 };
 
 struct FixedVoice;
 
 impl VoiceSource for FixedVoice {
-    fn clip(&mut self, _interval: Interval, _language: Language) -> Result<Vec<f32>, String> {
+    fn clip(&mut self, _phrase: &str, _language: Language) -> Result<Vec<f32>, String> {
         Ok(vec![0.5; 1000])
     }
 }
 
 #[test]
 fn one_pass_lines_the_voice_up_before_the_notes() {
-    let mut settings = Settings::default();
-    settings.selected = [false; 13];
+    let mut settings = Settings {
+        selected: [false; 13],
+        ..Settings::default()
+    };
     settings.selected[Interval::MinorThird as usize] = true;
     settings.passes_per_block = 1;
     settings.direction = Direction::Ascending;
@@ -48,12 +50,100 @@ fn one_pass_lines_the_voice_up_before_the_notes() {
 #[test]
 fn flute_a4_is_440_hz() {
     let samples = render_note(69, 400, Instrument::Flute);
-    let hz = fundamental_hz(&samples, 44_100);
+    let hz = fundamental_hz(&samples, 44_100, 440.0);
     assert!(hz > 435.0 && hz < 445.0, "expected 440 Hz, got {hz}");
     assert_ne!(
         render_note(69, 300, Instrument::Piano),
         render_note(69, 300, Instrument::Marimba)
     );
+}
+
+#[test]
+fn every_instrument_plays_in_tune() {
+    // A wrong pitch would teach the wrong interval, so allow at most 3 cents.
+    for instrument in Instrument::ALL {
+        for midi in [48u8, 60, 69, 76, 83] {
+            let samples = render_note(midi, 900, instrument);
+            let expected = 440.0 * 2f32.powf((f32::from(midi) - 69.0) / 12.0);
+            let measured = fundamental_hz(&samples, 44_100, expected);
+            let cents = 1200.0 * (measured / expected).log2();
+            assert!(
+                cents.abs() < 3.0,
+                "{instrument:?} midi {midi}: {measured} Hz, {cents} cents"
+            );
+        }
+    }
+}
+
+#[test]
+fn notes_and_songs_never_clip_or_end_in_a_click() {
+    for instrument in Instrument::ALL {
+        let note = render_note(64, 500, instrument);
+        assert!(note.iter().all(|sample| sample.abs() <= 1.0));
+        assert!(note.last().unwrap().abs() < 0.01, "{instrument:?}");
+        let song = render_melody(&melody(Interval::PerfectFifth, 0, 60), instrument);
+        assert!(song.iter().all(|sample| sample.abs() <= 1.0));
+        assert!(song.last().unwrap().abs() < 0.01, "{instrument:?}");
+    }
+}
+
+#[test]
+fn the_interval_notes_stand_out_in_the_song() {
+    // Twinkle: plain C, then the accented C and G, then plain notes again.
+    let melody = melody(Interval::PerfectFifth, 0, 60);
+    let samples = render_melody(&melody, Instrument::Clarinet);
+    let window = |index: usize| {
+        let note = melody.notes[index];
+        let start = note.onset_ms as usize * 44;
+        let end = start + note.ms as usize * 44 / 2;
+        samples[start..end]
+            .iter()
+            .map(|sample| sample * sample)
+            .sum::<f32>()
+            / (end - start) as f32
+    };
+    assert!(melody.notes[1].accent && melody.notes[2].accent);
+    assert!(!melody.notes[0].accent && !melody.notes[4].accent);
+    assert!(
+        window(1) > window(0) * 2.0,
+        "{} vs {}",
+        window(1),
+        window(0)
+    );
+    assert!(
+        window(2) > window(4) * 2.0,
+        "{} vs {}",
+        window(2),
+        window(4)
+    );
+}
+
+/// Records every phrase it is asked to say, and returns short silence.
+struct RecordingVoice(Vec<String>);
+
+impl VoiceSource for RecordingVoice {
+    fn clip(&mut self, phrase: &str, _language: Language) -> Result<Vec<f32>, String> {
+        self.0.push(phrase.to_string());
+        Ok(vec![0.0; 100])
+    }
+}
+
+#[test]
+fn the_voice_says_the_name_then_the_notes_from_c_once_each() {
+    let mut settings = Settings {
+        selected: [false; 13],
+        ..Settings::default()
+    };
+    settings.selected[Interval::MinorSecond as usize] = true;
+    settings.passes_per_block = 2;
+    settings.direction = Direction::Ascending;
+    settings.speak_example = true;
+    settings.notation = intervalos::Notation::Solfege;
+    let segments = intervalos::plan_tanda(&settings, &mut |_| 0);
+    let mut voice = RecordingVoice(Vec::new());
+    render_tanda(&segments, Instrument::Piano, Language::Spanish, &mut voice).unwrap();
+    // Two passes, but each phrase is generated once and then reused.
+    assert_eq!(voice.0, ["segunda menor", "Do, Re bemol"]);
 }
 
 #[test]
@@ -74,8 +164,10 @@ fn a_note_becomes_an_mp3() {
 
 #[test]
 fn generate_writes_a_spanish_minor_third() {
-    let mut settings = Settings::default();
-    settings.selected = [false; 13];
+    let mut settings = Settings {
+        selected: [false; 13],
+        ..Settings::default()
+    };
     settings.selected[Interval::MinorThird as usize] = true;
     settings.passes_per_block = 1;
     settings.direction = Direction::Ascending;
@@ -96,29 +188,63 @@ fn generate_writes_a_spanish_minor_third() {
     let _ = std::fs::remove_file(&path);
 }
 
+#[test]
+fn the_preview_is_a_playable_wav_of_the_whole_tanda() {
+    let mut settings = Settings {
+        selected: [false; 13],
+        ..Settings::default()
+    };
+    settings.selected[Interval::PerfectFifth as usize] = true;
+    settings.passes_per_block = 1;
+    settings.direction = Direction::Ascending;
+    let path = std::env::temp_dir().join(format!("intervalos-preview-{}.wav", std::process::id()));
+    write_tanda_preview(&settings, &path).unwrap();
+    let reader = hound::WavReader::open(&path).unwrap();
+    // Voice gap 2 s + two 0.8 s notes + song gap 1 s + the song: well over 4 s.
+    assert!(
+        reader.duration() > 44_100 * 4,
+        "{} samples",
+        reader.duration()
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
 fn temp_mp3(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("intervalos-{name}-{}.mp3", std::process::id()))
 }
 
-fn fundamental_hz(samples: &[f32], sample_rate: u32) -> f32 {
+/// Pitch by autocorrelation around the expected period, refined with a
+/// parabola through the best lag so the result is precise to a few cents.
+fn fundamental_hz(samples: &[f32], sample_rate: u32, expected: f32) -> f32 {
     let start = samples.len() / 8;
     let end = samples.len() * 7 / 8;
     let slice = &samples[start..end];
     let mean = slice.iter().sum::<f32>() / slice.len() as f32;
-    let min_lag = sample_rate as usize / 1000;
-    let max_lag = sample_rate as usize / 200;
+    let period = sample_rate as f32 / expected;
+    let min_lag = (period * 0.8) as usize;
+    let max_lag = (period * 1.25) as usize + 1;
+    let correlation = |lag: usize| -> f32 {
+        let limit = slice.len() - lag;
+        (0..limit)
+            .map(|index| (slice[index] - mean) * (slice[index + lag] - mean))
+            .sum::<f32>()
+            / limit as f32
+    };
     let mut best_lag = min_lag;
     let mut best = f32::MIN;
     for lag in min_lag..=max_lag {
-        let mut correlation = 0.0;
-        let limit = slice.len() - lag;
-        for index in 0..limit {
-            correlation += (slice[index] - mean) * (slice[index + lag] - mean);
-        }
-        if correlation > best {
-            best = correlation;
+        let value = correlation(lag);
+        if value > best {
+            best = value;
             best_lag = lag;
         }
     }
-    sample_rate as f32 / best_lag as f32
+    let (left, right) = (correlation(best_lag - 1), correlation(best_lag + 1));
+    let curve = left - 2.0 * best + right;
+    let offset = if curve.abs() > f32::EPSILON {
+        0.5 * (left - right) / curve
+    } else {
+        0.0
+    };
+    sample_rate as f32 / (best_lag as f32 + offset)
 }

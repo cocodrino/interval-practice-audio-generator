@@ -24,6 +24,18 @@ _Avoid_: grupo, ronda
 El audio completo que produce Generar.
 _Avoid_: sesión, playlist
 
+**Ejemplo desde Do**:
+Las dos notas del intervalo contadas desde Do, dichas por la voz justo después del nombre ("segunda menor… Do, Re bemol"). Es opcional y por defecto no se dice. También se muestra escrito al lado de cada intervalo.
+_Avoid_: ejemplo, nombres de nota
+
+**Notación**:
+Cómo se nombran las notas del ejemplo: Do-Re con sostenidos y bemoles, C-D con sostenidos y bemoles, o la mezcla, con una sílaba por semitono (Do De Re Ri Mi Fa Fol Sol Sa La Li Si).
+_Avoid_: cifrado, sistema
+
+**Previa**:
+La tanda completa sonando tal como quedaría el MP3, sin guardar ningún archivo. Cada previa sortea de nuevo el orden y las notas.
+_Avoid_: preview, demo, muestra
+
 **Dirección**:
 Cómo se ordenan las dos notas. Una sola para toda la tanda: ascendente, descendente o ambas.
 _Avoid_: sentido, modo
@@ -53,5 +65,13 @@ El tramo de Do3 a Si5. Las dos notas de una pasada caen dentro.
 _Avoid_: octava, rango
 
 **Canción**:
-Un trozo corto de melodía en el que suena el intervalo. Cada intervalo tiene cinco, numeradas, y una queda elegida para sonar al final de cada pasada.
+El comienzo de una melodía conocida en la que suena el intervalo, con su ritmo y sus silencios. Cada intervalo tiene entre una y cinco, numeradas, y una queda elegida para sonar al final de cada pasada.
 _Avoid_: pista, sample, referencia
+
+**Notas del intervalo**:
+Cada pareja de notas seguidas de la canción que forma el intervalo, subiendo o bajando, sin un silencio en medio. Si el intervalo aparece varias veces, todas suenan más fuerte y dobladas por el acompañante; el resto de la canción suena solo con el instrumento.
+_Avoid_: notas fuertes, acento
+
+**Acompañante**:
+El segundo instrumento que dobla las notas del intervalo: flauta si el instrumento es piano, piano en los demás casos.
+_Avoid_: segundo instrumento, capa

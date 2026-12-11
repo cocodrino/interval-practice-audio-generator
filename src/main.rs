@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -7,8 +7,8 @@ use std::time::Duration;
 use eframe::egui::{self, Color32, CornerRadius, Stroke};
 
 use intervalos::{
-    Direction, Instrument, Interval, Language, Settings, Text, ThemeChoice, generate_mp3, songs,
-    text, write_preview,
+    Direction, Instrument, Interval, Language, Notation, Settings, Text, ThemeChoice, generate_mp3,
+    songs, text, write_preview, write_tanda_preview,
 };
 
 fn main() -> eframe::Result<()> {
@@ -31,9 +31,23 @@ struct IntervalosApp {
     last_error: Option<String>,
     last_path: Option<PathBuf>,
     preview_name: Option<String>,
-    job: Option<Receiver<Result<PathBuf, String>>>,
+    job: Option<Job>,
     playback: Option<Child>,
     fitted: bool,
+}
+
+/// Background work that renders the tanda; both kinds end in playback.
+struct Job {
+    kind: JobKind,
+    result: Receiver<Result<PathBuf, String>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JobKind {
+    /// Saves the MP3 the user chose, then plays it.
+    Mp3,
+    /// Renders a temporary WAV only to listen to it.
+    Preview,
 }
 
 struct Palette {
@@ -123,12 +137,15 @@ impl IntervalosApp {
     }
 
     fn poll(&mut self) {
-        let finished = self.job.as_ref().and_then(|job| job.try_recv().ok());
+        let finished = self
+            .job
+            .as_ref()
+            .and_then(|job| job.result.try_recv().ok().map(|result| (job.kind, result)));
         if finished.is_some() {
             self.job = None;
             self.busy = false;
         }
-        if let Some(result) = finished {
+        if let Some((kind, result)) = finished {
             match result {
                 Ok(path) => {
                     self.stop_playback();
@@ -136,15 +153,22 @@ impl IntervalosApp {
                         Ok(child) => self.playback = Some(child),
                         Err(err) => self.last_error = Some(err.to_string()),
                     }
-                    self.last_path = Some(path);
+                    match kind {
+                        JobKind::Mp3 => self.last_path = Some(path),
+                        JobKind::Preview => {
+                            let language = self.settings.language;
+                            self.preview_name =
+                                Some(text(language, Text::TandaPreview).to_string());
+                        }
+                    }
                 }
                 Err(err) => self.last_error = Some(err),
             }
         }
-        if let Some(child) = self.playback.as_mut() {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                self.playback = None;
-            }
+        if let Some(child) = self.playback.as_mut()
+            && matches!(child.try_wait(), Ok(Some(_)))
+        {
+            self.playback = None;
         }
     }
 
@@ -162,14 +186,41 @@ impl IntervalosApp {
             return;
         };
         let path = mp3_path(path);
+        self.start_job(JobKind::Mp3, path, generate_mp3);
+    }
+
+    /// Renders the whole tanda to a temporary WAV and plays it, without
+    /// asking where to save anything.
+    fn preview_tanda(&mut self) {
+        if self.busy || !self.settings.any_selected() {
+            return;
+        }
+        self.stop_playback();
+        let path = std::env::temp_dir().join(format!(
+            "intervalos-tanda-preview-{}.wav",
+            std::process::id()
+        ));
+        self.start_job(JobKind::Preview, path, write_tanda_preview);
+    }
+
+    fn start_job(
+        &mut self,
+        kind: JobKind,
+        path: PathBuf,
+        render: fn(&Settings, &Path) -> Result<(), String>,
+    ) {
         let settings = self.settings.clone();
         let (tx, rx) = mpsc::channel();
         self.busy = true;
         self.last_error = None;
-        self.job = Some(rx);
+        self.job = Some(Job { kind, result: rx });
         thread::spawn(move || {
-            let _ = tx.send(generate_mp3(&settings, &path).map(|()| path));
+            let _ = tx.send(render(&settings, &path).map(|()| path));
         });
+    }
+
+    fn job_kind(&self) -> Option<JobKind> {
+        self.job.as_ref().map(|job| job.kind)
     }
 }
 
@@ -180,6 +231,13 @@ impl Drop for IntervalosApp {
 }
 
 impl eframe::App for IntervalosApp {
+    /// eframe ends the process with `std::process::exit` when the window
+    /// closes, so `Drop` never runs; afplay is a separate process and would
+    /// keep playing unless it is stopped here.
+    fn on_exit(&mut self) {
+        self.stop_playback();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll();
@@ -214,10 +272,10 @@ impl eframe::App for IntervalosApp {
                 self.columns(ui, &palette);
             });
 
-        if self.settings != before {
-            if let Err(err) = self.settings.save() {
-                self.last_error = Some(err);
-            }
+        if self.settings != before
+            && let Err(err) = self.settings.save()
+        {
+            self.last_error = Some(err);
         }
     }
 }
@@ -332,14 +390,25 @@ impl IntervalosApp {
                     .size(12.0)
                     .color(palette.mute),
             );
-            let name = ui.add(
-                egui::Label::new(
-                    egui::RichText::new(interval.name(language))
-                        .size(16.0)
-                        .color(palette.ink),
-                )
-                .sense(egui::Sense::click()),
-            );
+            let name = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let name = ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(interval.name(language))
+                                .size(16.0)
+                                .color(palette.ink),
+                        )
+                        .sense(egui::Sense::click()),
+                    );
+                    ui.label(
+                        egui::RichText::new(self.settings.notation.written(interval))
+                            .size(12.0)
+                            .color(palette.mute),
+                    );
+                    name
+                })
+                .inner;
             if name.clicked() {
                 self.settings.selected[index] = !self.settings.selected[index];
             }
@@ -372,8 +441,7 @@ impl IntervalosApp {
 
     fn session(&mut self, ui: &mut egui::Ui, palette: &Palette) {
         let language = self.settings.language;
-        let playing = self.playback.is_some();
-        let footer = if playing { 156.0 } else { 108.0 };
+        let footer = 108.0;
         let body_h = (ui.available_height() - footer).max(80.0);
         ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), body_h),
@@ -419,41 +487,36 @@ impl IntervalosApp {
             |instrument| instrument.label(language),
             palette,
         );
-        ui.label(
-            egui::RichText::new(text(language, Text::VoiceOrder))
-                .size(12.0)
-                .extra_letter_spacing(0.4)
-                .color(palette.mute),
-        );
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let width = (ui.available_width() - 8.0) / 2.0;
-            if block(
-                ui,
-                width,
-                34.0,
+        two_way(
+            ui,
+            text(language, Text::VoiceOrder),
+            [
                 text(language, Text::VoiceFirst),
-                self.settings.voice_first,
-                palette,
-            )
-            .clicked()
-            {
-                self.settings.voice_first = true;
-            }
-            if block(
-                ui,
-                width,
-                34.0,
                 text(language, Text::VoiceAfter),
-                !self.settings.voice_first,
-                palette,
-            )
-            .clicked()
-            {
-                self.settings.voice_first = false;
-            }
-        });
+            ],
+            &mut self.settings.voice_first,
+            palette,
+        );
+
+        ui.add_space(22.0);
+        section_head(ui, text(language, Text::Example), palette);
+        two_way(
+            ui,
+            text(language, Text::SpeakExample),
+            [text(language, Text::Yes), text(language, Text::No)],
+            &mut self.settings.speak_example,
+            palette,
+        );
+        ui.add_space(10.0);
+        field_combo(
+            ui,
+            "notation",
+            text(language, Text::Notation),
+            &mut self.settings.notation,
+            &Notation::ALL,
+            |notation| notation.label(language),
+            palette,
+        );
 
         ui.add_space(22.0);
         section_head(ui, text(language, Text::Timing), palette);
@@ -466,6 +529,17 @@ impl IntervalosApp {
             &mut self.settings.gap_voice_secs,
             1..=10,
         );
+        if self.settings.speak_example {
+            let caption = format!("{} s", self.settings.gap_example_secs);
+            metric(
+                ui,
+                text(language, Text::GapExample),
+                &caption,
+                palette,
+                &mut self.settings.gap_example_secs,
+                0..=10,
+            );
+        }
         let caption = format!("{} s", self.settings.gap_between_secs);
         metric(
             ui,
@@ -505,30 +579,40 @@ impl IntervalosApp {
     }
 
     fn actions(&mut self, ui: &mut egui::Ui, palette: &Palette, language: Language) {
-        let label = if self.busy {
+        let running = self.job_kind();
+        let generate_label = if running == Some(JobKind::Mp3) {
             text(language, Text::Generating)
         } else {
             text(language, Text::Generate)
         };
-        let can_generate = self.settings.any_selected() && !self.busy;
-        if fill_button(ui, label, can_generate, palette).clicked() && can_generate {
-            self.generate();
-        }
-        if self.playback.is_some() {
-            ui.add_space(8.0);
-            if block(
-                ui,
-                ui.available_width(),
-                36.0,
-                text(language, Text::Stop),
-                false,
-                palette,
-            )
-            .clicked()
-            {
-                self.stop_playback();
+        // The preview button doubles as Stop while anything is playing.
+        let playing = self.playback.is_some();
+        let preview_label = if running == Some(JobKind::Preview) {
+            text(language, Text::PreparingShort)
+        } else if playing {
+            text(language, Text::Stop)
+        } else {
+            text(language, Text::Preview)
+        };
+        let ready = self.settings.any_selected() && !self.busy;
+        let preview_enabled = playing || ready;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let preview_width = (ui.available_width() * 0.38).max(96.0);
+            let generate_width = ui.available_width() - preview_width - 8.0;
+            if fill_button(ui, generate_width, generate_label, ready, palette).clicked() && ready {
+                self.generate();
             }
-        }
+            let preview =
+                outline_button(ui, preview_width, preview_label, preview_enabled, palette);
+            if preview.clicked() {
+                if playing {
+                    self.stop_playback();
+                } else if ready {
+                    self.preview_tanda();
+                }
+            }
+        });
         ui.add_space(10.0);
         self.status(ui, palette, language);
     }
@@ -536,8 +620,12 @@ impl IntervalosApp {
     fn status(&self, ui: &mut egui::Ui, palette: &Palette, language: Language) {
         let (message, color) = if let Some(err) = &self.last_error {
             (err.clone(), palette.danger)
-        } else if self.busy {
-            (text(language, Text::Generating).to_string(), palette.mute)
+        } else if let Some(kind) = self.job_kind() {
+            let message = match kind {
+                JobKind::Mp3 => text(language, Text::Generating),
+                JobKind::Preview => text(language, Text::Preparing),
+            };
+            (message.to_string(), palette.mute)
         } else if self.playback.is_some() {
             let detail = self
                 .preview_name
@@ -689,13 +777,17 @@ fn dot_mark(ui: &mut egui::Ui, color: Color32) {
 
 fn chip(ui: &mut egui::Ui, label: &str, on: bool, palette: &Palette) -> egui::Response {
     let color = if on { palette.paper } else { palette.ink };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(13.0), color);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        egui::FontId::proportional(LABEL_SIZE),
+        color,
+    );
+    // One extra pixel so the heavier selected label never touches the edge.
     let pad = egui::vec2(12.0, 7.0);
-    let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, egui::Sense::click());
+    let size = galley.size() + pad * 2.0 + egui::vec2(1.0, 0.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     paint_choice(ui, rect, on, response.hovered(), palette);
-    ui.painter().galley(rect.min + pad, galley, color);
+    centered_text(ui, rect, label.to_owned(), LABEL_SIZE, color, on);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -710,29 +802,97 @@ fn block(
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
     paint_choice(ui, rect, on, response.hovered(), palette);
     let color = if on { palette.paper } else { palette.ink };
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        label,
-        egui::FontId::proportional(13.0),
-        color,
-    );
+    centered_text(ui, rect, label.to_owned(), LABEL_SIZE, color, on);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn fill_button(ui: &mut egui::Ui, label: &str, enabled: bool, palette: &Palette) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
+/// Primary action: solid ink fill.
+fn fill_button(
+    ui: &mut egui::Ui,
+    width: f32,
+    label: &str,
+    enabled: bool,
+    palette: &Palette,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 44.0), egui::Sense::click());
     let fill = if enabled { palette.ink } else { palette.line };
     let color = if enabled { palette.paper } else { palette.mute };
     ui.painter().rect_filled(rect, CornerRadius::same(2), fill);
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        label.to_uppercase(),
-        egui::FontId::proportional(13.0),
-        color,
+    action_label(ui, rect, label, color, enabled);
+    pointer_when(response, enabled)
+}
+
+/// Secondary action: outlined, same size as the primary one.
+fn outline_button(
+    ui: &mut egui::Ui,
+    width: f32,
+    label: &str,
+    enabled: bool,
+    palette: &Palette,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 44.0), egui::Sense::click());
+    let color = match (enabled, response.hovered()) {
+        (false, _) => palette.mute,
+        (true, true) => palette.ink,
+        (true, false) => palette.stroke,
+    };
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(2), palette.surface);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(2),
+        Stroke::new(1.0, color),
+        egui::StrokeKind::Inside,
     );
+    let text_color = if enabled { palette.ink } else { palette.mute };
+    action_label(ui, rect, label, text_color, false);
+    pointer_when(response, enabled)
+}
+
+/// Horizontal room kept free on each side of a button label.
+const LABEL_PADDING: f32 = 10.0;
+const LABEL_SIZE: f32 = 13.0;
+const LABEL_MIN_SIZE: f32 = 10.0;
+
+/// Centers an uppercase label in `rect`, shrinking it when it would not fit.
+fn action_label(ui: &egui::Ui, rect: egui::Rect, label: &str, color: Color32, heavy: bool) {
+    let text = label.to_uppercase();
+    let room = (rect.width() - LABEL_PADDING * 2.0).max(1.0);
+    let natural = ui
+        .painter()
+        .layout_no_wrap(text.clone(), egui::FontId::proportional(LABEL_SIZE), color)
+        .size()
+        .x;
+    let size = if natural > room {
+        (LABEL_SIZE * room / natural).max(LABEL_MIN_SIZE)
+    } else {
+        LABEL_SIZE
+    };
+    centered_text(ui, rect, text, size, color, heavy);
+}
+
+/// The app ships a single font weight, so text on filled backgrounds is
+/// drawn twice, half a pixel apart, to read as a heavier weight.
+fn centered_text(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    text: String,
+    size: f32,
+    color: Color32,
+    heavy: bool,
+) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text, egui::FontId::proportional(size), color);
+    let origin = rect.center() - galley.size() * 0.5;
+    if heavy {
+        ui.painter()
+            .galley(origin + egui::vec2(0.6, 0.0), galley.clone(), color);
+    }
+    ui.painter().galley(origin, galley, color);
+}
+
+fn pointer_when(response: egui::Response, enabled: bool) -> egui::Response {
     if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -772,6 +932,34 @@ fn metric_row(ui: &mut egui::Ui, label: &str, value: &str, palette: &Palette) {
                     .color(palette.ink),
             );
         });
+    });
+}
+
+/// A caption over two side-by-side choices that set a yes/no value:
+/// the first label means `true`, the second `false`.
+fn two_way(
+    ui: &mut egui::Ui,
+    caption: &str,
+    labels: [&str; 2],
+    value: &mut bool,
+    palette: &Palette,
+) {
+    ui.label(
+        egui::RichText::new(caption)
+            .size(12.0)
+            .extra_letter_spacing(0.4)
+            .color(palette.mute),
+    );
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let width = (ui.available_width() - 8.0) / 2.0;
+        if block(ui, width, 34.0, labels[0], *value, palette).clicked() {
+            *value = true;
+        }
+        if block(ui, width, 34.0, labels[1], !*value, palette).clicked() {
+            *value = false;
+        }
     });
 }
 

@@ -1,5 +1,4 @@
 use crate::domain::{Direction, Interval, MIDI_B5, MIDI_C3, Segment, Settings};
-use crate::songs::{MELODY_GAP_MS, melody};
 
 const NOTE_GAP_MS: u32 = 100;
 
@@ -59,31 +58,32 @@ pub fn plan_tanda(settings: &Settings, roll: &mut impl FnMut(usize) -> usize) ->
                 Segment::Note {
                     midi: first,
                     ms: note_ms,
-                    gain: 100,
                 },
                 Segment::SilenceMs(NOTE_GAP_MS),
                 Segment::Note {
                     midi: second,
                     ms: note_ms,
-                    gain: 100,
                 },
             ];
+            let speech = spoken_part(&settings, block.interval);
             if settings.voice_first {
-                segments.push(Segment::Voice(block.interval));
+                segments.extend(speech);
                 segments.push(Segment::SilenceMs(voice_gap));
                 segments.extend(notes);
             } else {
                 segments.extend(notes);
                 segments.push(Segment::SilenceMs(voice_gap));
-                segments.push(Segment::Voice(block.interval));
+                segments.extend(speech);
             }
-            push_song(
-                &mut segments,
-                block.interval,
-                settings.song_choice[block.interval as usize],
-                first,
-                u32::from(settings.gap_song_secs) * 1000,
-            );
+            let gap_song = u32::from(settings.gap_song_secs) * 1000;
+            if gap_song > 0 {
+                segments.push(Segment::SilenceMs(gap_song));
+            }
+            segments.push(Segment::Song {
+                interval: block.interval,
+                choice: settings.song_choice[block.interval as usize],
+                start_midi: first,
+            });
             pass_index += 1;
             if pass_index != total_passes {
                 segments.push(Segment::SilenceMs(between));
@@ -93,26 +93,21 @@ pub fn plan_tanda(settings: &Settings, roll: &mut impl FnMut(usize) -> usize) ->
     segments
 }
 
-fn push_song(
-    segments: &mut Vec<Segment>,
-    interval: Interval,
-    choice: u8,
-    start_midi: u8,
-    gap_ms: u32,
-) {
-    if gap_ms > 0 {
-        segments.push(Segment::SilenceMs(gap_ms));
-    }
-    for (note_index, note) in melody(interval, choice, start_midi).into_iter().enumerate() {
-        if note_index > 0 {
-            segments.push(Segment::SilenceMs(MELODY_GAP_MS));
+/// What the voice says in a pass: the interval name and, when enabled, a
+/// pause and the two notes counted from C ("segunda menor ... Do, Re bemol").
+fn spoken_part(settings: &Settings, interval: Interval) -> Vec<Segment> {
+    let mut speech = vec![Segment::Voice(interval)];
+    if settings.speak_example {
+        let gap = u32::from(settings.gap_example_secs) * 1000;
+        if gap > 0 {
+            speech.push(Segment::SilenceMs(gap));
         }
-        segments.push(Segment::Note {
-            midi: note.midi,
-            ms: note.ms,
-            gain: if note.loud { 100 } else { 42 },
+        speech.push(Segment::Example {
+            interval,
+            notation: settings.notation,
         });
     }
+    speech
 }
 
 fn pick_lower(interval: Interval, roll: &mut impl FnMut(usize) -> usize) -> u8 {

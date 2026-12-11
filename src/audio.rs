@@ -1,27 +1,33 @@
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::hash_map::Entry;
 use std::fs::File;
+use std::hash::{Hash, Hasher};
 use std::io::{BufWriter, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::domain::{Instrument, Interval, Language, Segment, Settings};
 use crate::plan::plan_tanda;
+use crate::songs::melody;
+use crate::synth::{SAMPLE_RATE, fade_edges, ms_to_samples, render_melody, render_note};
 
-pub const SAMPLE_RATE: u32 = 44_100;
-
+/// Turns a phrase into speech samples at `SAMPLE_RATE`, mono.
 pub trait VoiceSource {
-    fn clip(&mut self, interval: Interval, language: Language) -> Result<Vec<f32>, String>;
+    fn clip(&mut self, phrase: &str, language: Language) -> Result<Vec<f32>, String>;
 }
 
 pub struct MacVoice;
 
 impl VoiceSource for MacVoice {
-    fn clip(&mut self, interval: Interval, language: Language) -> Result<Vec<f32>, String> {
+    fn clip(&mut self, phrase: &str, language: Language) -> Result<Vec<f32>, String> {
+        let mut hasher = DefaultHasher::new();
+        phrase.hash(&mut hasher);
         let path = std::env::temp_dir().join(format!(
-            "intervalos-voice-{}-{}-{}.wav",
+            "intervalos-voice-{}-{}-{:016x}.wav",
             std::process::id(),
             language.voice(),
-            interval as u8
+            hasher.finish()
         ));
         let output = Command::new("say")
             .args([
@@ -31,7 +37,7 @@ impl VoiceSource for MacVoice {
                 &path.to_string_lossy(),
                 "--file-format=WAVE",
                 "--data-format=LEI16@44100",
-                interval.name(language),
+                phrase,
             ])
             .output()
             .map_err(|err| {
@@ -68,24 +74,8 @@ impl VoiceSource for MacVoice {
     }
 }
 
-pub fn render_note(midi: u8, ms: u32, instrument: Instrument) -> Vec<f32> {
-    let count = ms_to_samples(ms);
-    if count == 0 {
-        return Vec::new();
-    }
-    let freq = 440.0 * 2f32.powf((f32::from(midi) - 69.0) / 12.0);
-    let mut samples = match instrument {
-        Instrument::Piano => piano(freq, count),
-        Instrument::Guitar => guitar(freq, count),
-        Instrument::Flute => flute(freq, count),
-        Instrument::Violin => violin(freq, count),
-        Instrument::Clarinet => clarinet(freq, count),
-        Instrument::Marimba => marimba(freq, count),
-    };
-    peak_normalize(&mut samples, 0.8);
-    fade_edges(&mut samples, ms_to_samples(4).min(count / 4));
-    samples
-}
+/// Middle C: the preview plays every song from here.
+const PREVIEW_START_MIDI: u8 = 60;
 
 pub fn render_tanda(
     segments: &[Segment],
@@ -93,17 +83,17 @@ pub fn render_tanda(
     language: Language,
     voice: &mut dyn VoiceSource,
 ) -> Result<Vec<f32>, String> {
-    let mut cache: HashMap<Interval, Vec<f32>> = HashMap::new();
+    let mut cache = HashMap::new();
     let mut mixed = Vec::new();
     for segment in segments {
         match *segment {
-            Segment::SilenceMs(ms) => mixed.extend(std::iter::repeat(0.0).take(ms_to_samples(ms))),
-            Segment::Note { midi, ms, gain } => {
-                mixed.extend(scaled_note(midi, ms, gain, instrument))
-            }
-            Segment::Voice(interval) => {
-                let clip = voice_clip(&mut cache, voice, interval, language)?;
+            Segment::SilenceMs(ms) => mixed.extend(std::iter::repeat_n(0.0, ms_to_samples(ms))),
+            Segment::Voice(_) | Segment::Example { .. } => {
+                let clip = voice_clip(&mut cache, voice, segment, language)?;
                 mixed.extend_from_slice(clip);
+            }
+            Segment::Note { .. } | Segment::Song { .. } => {
+                mixed.extend(render_music(segment, instrument));
             }
         }
     }
@@ -116,17 +106,24 @@ pub fn write_preview(
     instrument: Instrument,
     path: &Path,
 ) -> Result<(), String> {
-    use crate::songs::{MELODY_GAP_MS, melody};
+    let samples = render_melody(&melody(interval, choice, PREVIEW_START_MIDI), instrument);
+    write_wav(&samples, path)
+}
 
-    let notes = melody(interval, choice, 60);
-    let mut samples = Vec::new();
-    for (index, note) in notes.iter().enumerate() {
-        if index > 0 {
-            samples.extend(std::iter::repeat(0.0).take(ms_to_samples(MELODY_GAP_MS)));
-        }
-        let gain = if note.loud { 100 } else { 42 };
-        samples.extend(scaled_note(note.midi, note.ms, gain, instrument));
-    }
+/// The whole tanda as a WAV, exactly as the MP3 would sound, for listening
+/// before saving. Plans with fresh randomness, like `generate_mp3`.
+pub fn write_tanda_preview(settings: &Settings, path: &Path) -> Result<(), String> {
+    let (settings, segments) = plan_random(settings)?;
+    let samples = render_tanda(
+        &segments,
+        settings.instrument,
+        settings.language,
+        &mut MacVoice,
+    )?;
+    write_wav(&samples, path)
+}
+
+fn write_wav(samples: &[f32], path: &Path) -> Result<(), String> {
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate: SAMPLE_RATE,
@@ -141,6 +138,21 @@ pub fn write_preview(
     writer.finalize().map_err(|err| err.to_string())
 }
 
+/// Clamps the settings and plans a tanda with system randomness.
+fn plan_random(settings: &Settings) -> Result<(Settings, Vec<Segment>), String> {
+    let settings = settings.clone().clamped();
+    if !settings.any_selected() {
+        return Err(say(
+            settings.language,
+            "marca al menos un intervalo",
+            "select at least one interval",
+        ));
+    }
+    let mut entropy = File::open("/dev/urandom").map_err(|err| err.to_string())?;
+    let segments = plan_tanda(&settings, &mut |max| roll(&mut entropy, max));
+    Ok((settings, segments))
+}
+
 pub fn write_mp3(samples: &[f32], path: &Path, language: Language) -> Result<(), String> {
     let mut encoder = Encoder::start(path, language)?;
     encoder.write_samples(samples)?;
@@ -148,19 +160,14 @@ pub fn write_mp3(samples: &[f32], path: &Path, language: Language) -> Result<(),
 }
 
 pub fn generate_mp3(settings: &Settings, path: &Path) -> Result<(), String> {
-    let settings = settings.clone().clamped();
-    let language = settings.language;
-    if !settings.any_selected() {
-        return Err(say(
-            language,
-            "marca al menos un intervalo",
-            "select at least one interval",
-        ));
-    }
-    let mut entropy = File::open("/dev/urandom").map_err(|err| err.to_string())?;
-    let segments = plan_tanda(&settings, &mut |max| roll(&mut entropy, max));
-    let mut voice = MacVoice;
-    let result = encode_segments(&segments, settings.instrument, language, &mut voice, path);
+    let (settings, segments) = plan_random(settings)?;
+    let result = encode_segments(
+        &segments,
+        settings.instrument,
+        settings.language,
+        &mut MacVoice,
+        path,
+    );
     if result.is_err() {
         let _ = std::fs::remove_file(path);
     }
@@ -179,32 +186,57 @@ fn encode_segments(
     for segment in segments {
         match *segment {
             Segment::SilenceMs(ms) => encoder.write_silence(ms_to_samples(ms))?,
-            Segment::Note { midi, ms, gain } => {
-                let note = scaled_note(midi, ms, gain, instrument);
-                encoder.write_samples(&note)?;
-            }
-            Segment::Voice(interval) => {
-                let clip = voice_clip(&mut cache, voice, interval, language)?;
+            Segment::Voice(_) | Segment::Example { .. } => {
+                let clip = voice_clip(&mut cache, voice, segment, language)?;
                 encoder.write_samples(clip)?;
+            }
+            Segment::Note { .. } | Segment::Song { .. } => {
+                encoder.write_samples(&render_music(segment, instrument))?;
             }
         }
     }
     encoder.finish(language)
 }
 
+/// Samples for the segments that carry music; empty for anything else.
+fn render_music(segment: &Segment, instrument: Instrument) -> Vec<f32> {
+    match *segment {
+        Segment::Note { midi, ms } => render_note(midi, ms, instrument),
+        Segment::Song {
+            interval,
+            choice,
+            start_midi,
+        } => render_melody(&melody(interval, choice, start_midi), instrument),
+        Segment::SilenceMs(_) | Segment::Voice(_) | Segment::Example { .. } => Vec::new(),
+    }
+}
+
+/// The phrase a spoken segment says; `None` for silence and music.
+fn phrase(segment: &Segment, language: Language) -> Option<String> {
+    match *segment {
+        Segment::Voice(interval) => Some(interval.name(language).to_string()),
+        Segment::Example { interval, notation } => Some(notation.spoken(interval, language)),
+        Segment::SilenceMs(_) | Segment::Note { .. } | Segment::Song { .. } => None,
+    }
+}
+
+/// Speech for a spoken segment, generated once per phrase and then reused.
 fn voice_clip<'a>(
-    cache: &'a mut HashMap<Interval, Vec<f32>>,
+    cache: &'a mut HashMap<String, Vec<f32>>,
     voice: &mut dyn VoiceSource,
-    interval: Interval,
+    segment: &Segment,
     language: Language,
 ) -> Result<&'a [f32], String> {
-    if !cache.contains_key(&interval) {
-        let mut clip = voice.clip(interval, language)?;
-        let fade = ms_to_samples(8).min(clip.len() / 4);
-        fade_edges(&mut clip, fade);
-        cache.insert(interval, clip);
+    let text = phrase(segment, language).unwrap_or_default();
+    match cache.entry(text) {
+        Entry::Occupied(entry) => Ok(entry.into_mut()),
+        Entry::Vacant(entry) => {
+            let mut clip = voice.clip(entry.key(), language)?;
+            let fade = ms_to_samples(8).min(clip.len() / 4);
+            fade_edges(&mut clip, fade);
+            Ok(entry.insert(clip))
+        }
     }
-    Ok(&cache[&interval])
 }
 
 struct Encoder {
@@ -214,10 +246,10 @@ struct Encoder {
 
 impl Encoder {
     fn start(path: &Path, language: Language) -> Result<Self, String> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
         let mut child = Command::new(lame_bin())
             .args([
@@ -328,19 +360,6 @@ fn roll(file: &mut File, max: usize) -> usize {
     (u64::from_le_bytes(buf) % (max as u64 + 1)) as usize
 }
 
-fn scaled_note(midi: u8, ms: u32, gain: u8, instrument: Instrument) -> Vec<f32> {
-    let mut note = render_note(midi, ms, instrument);
-    let scale = f32::from(gain) / 100.0;
-    for sample in &mut note {
-        *sample *= scale;
-    }
-    note
-}
-
-fn ms_to_samples(ms: u32) -> usize {
-    (u64::from(ms) * u64::from(SAMPLE_RATE) / 1000) as usize
-}
-
 fn say(language: Language, spanish: &str, english: &str) -> String {
     match language {
         Language::Spanish => spanish.to_string(),
@@ -368,216 +387,5 @@ fn lame_bin() -> &'static str {
         "/usr/local/bin/lame"
     } else {
         "lame"
-    }
-}
-
-struct Partial {
-    ratio: f32,
-    amp: f32,
-    decay: f32,
-}
-
-fn harmonics(freq: f32, count: usize, partials: &[Partial], attack_secs: f32) -> Vec<f32> {
-    let mut out = vec![0.0; count];
-    let rate = SAMPLE_RATE as f32;
-    for (index, sample) in out.iter_mut().enumerate() {
-        let time = index as f32 / rate;
-        let attack = if attack_secs <= 0.0 {
-            1.0
-        } else {
-            (time / attack_secs).min(1.0)
-        };
-        let mut tone = 0.0;
-        for partial in partials {
-            let env = (-time * partial.decay).exp();
-            tone += partial.amp * env * (std::f32::consts::TAU * freq * partial.ratio * time).sin();
-        }
-        *sample = tone * attack;
-    }
-    out
-}
-
-fn piano(freq: f32, count: usize) -> Vec<f32> {
-    let mut samples = harmonics(
-        freq,
-        count,
-        &[
-            Partial {
-                ratio: 1.0,
-                amp: 1.0,
-                decay: 2.4,
-            },
-            Partial {
-                ratio: 2.002,
-                amp: 0.55,
-                decay: 3.4,
-            },
-            Partial {
-                ratio: 3.006,
-                amp: 0.28,
-                decay: 4.6,
-            },
-            Partial {
-                ratio: 4.012,
-                amp: 0.16,
-                decay: 6.0,
-            },
-            Partial {
-                ratio: 5.02,
-                amp: 0.08,
-                decay: 7.5,
-            },
-        ],
-        0.004,
-    );
-    for (index, sample) in samples.iter_mut().enumerate().take(70) {
-        let hammer = 1.0 - index as f32 / 70.0;
-        *sample += hammer * noise(index * 3) * 0.35;
-    }
-    samples
-}
-
-fn guitar(freq: f32, count: usize) -> Vec<f32> {
-    let period = (SAMPLE_RATE as f32 / freq).round().max(2.0) as usize;
-    let mut buffer = vec![0.0; period];
-    for (index, sample) in buffer.iter_mut().enumerate() {
-        *sample = noise(index.wrapping_mul(17).wrapping_add(period));
-    }
-    let mut out = Vec::with_capacity(count);
-    let mut previous = 0.0;
-    for _ in 0..count {
-        let index = out.len() % period;
-        let next = 0.996 * 0.5 * (buffer[index] + previous);
-        previous = buffer[index];
-        buffer[index] = next;
-        out.push(next);
-    }
-    out
-}
-
-fn flute(freq: f32, count: usize) -> Vec<f32> {
-    let mut samples = harmonics(
-        freq,
-        count,
-        &[
-            Partial {
-                ratio: 1.0,
-                amp: 1.0,
-                decay: 0.25,
-            },
-            Partial {
-                ratio: 2.0,
-                amp: 0.08,
-                decay: 0.8,
-            },
-        ],
-        0.05,
-    );
-    for (index, sample) in samples.iter_mut().enumerate() {
-        *sample += noise(index) * 0.012;
-    }
-    samples
-}
-
-fn violin(freq: f32, count: usize) -> Vec<f32> {
-    let mut out = vec![0.0; count];
-    let rate = SAMPLE_RATE as f32;
-    let mut phase = 0.0;
-    for (index, sample) in out.iter_mut().enumerate() {
-        let time = index as f32 / rate;
-        let vibrato = 1.0 + 0.005 * (std::f32::consts::TAU * 5.2 * time).sin();
-        phase += std::f32::consts::TAU * freq * vibrato / rate;
-        let attack = (time / 0.09).min(1.0);
-        let mut tone = 0.0;
-        for harmonic in 1..=8 {
-            let weight = 1.0 / harmonic as f32;
-            tone += weight * (phase * harmonic as f32).sin();
-        }
-        *sample = tone * attack;
-    }
-    out
-}
-
-fn clarinet(freq: f32, count: usize) -> Vec<f32> {
-    harmonics(
-        freq,
-        count,
-        &[
-            Partial {
-                ratio: 1.0,
-                amp: 1.0,
-                decay: 0.4,
-            },
-            Partial {
-                ratio: 3.0,
-                amp: 0.55,
-                decay: 0.7,
-            },
-            Partial {
-                ratio: 5.0,
-                amp: 0.28,
-                decay: 1.1,
-            },
-            Partial {
-                ratio: 7.0,
-                amp: 0.12,
-                decay: 1.6,
-            },
-        ],
-        0.03,
-    )
-}
-
-fn marimba(freq: f32, count: usize) -> Vec<f32> {
-    harmonics(
-        freq,
-        count,
-        &[
-            Partial {
-                ratio: 1.0,
-                amp: 1.0,
-                decay: 7.5,
-            },
-            Partial {
-                ratio: 3.1,
-                amp: 0.35,
-                decay: 12.0,
-            },
-            Partial {
-                ratio: 4.2,
-                amp: 0.12,
-                decay: 16.0,
-            },
-        ],
-        0.002,
-    )
-}
-
-fn noise(index: usize) -> f32 {
-    let mixed = (index as u32)
-        .wrapping_mul(1_664_525)
-        .wrapping_add(1_013_904_223);
-    f32::from((mixed >> 16) as i16) / f32::from(i16::MAX)
-}
-
-fn peak_normalize(samples: &mut [f32], target: f32) {
-    let peak = samples
-        .iter()
-        .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
-    if peak > 0.000_1 {
-        let gain = target / peak;
-        for sample in samples {
-            *sample *= gain;
-        }
-    }
-}
-
-fn fade_edges(samples: &mut [f32], fade: usize) {
-    let fade = fade.min(samples.len() / 2);
-    for index in 0..fade {
-        let gain = index as f32 / fade as f32;
-        samples[index] *= gain;
-        let tail = samples.len() - 1 - index;
-        samples[tail] *= gain;
     }
 }

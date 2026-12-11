@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::notation::Notation;
+use crate::songs::last_choice;
+
 pub const MIDI_C3: u8 = 48;
 pub const MIDI_B5: u8 = 83;
 
@@ -169,26 +172,45 @@ impl Instrument {
             (Language::English, Self::Marimba) => "marimba",
         }
     }
+
+    /// The second instrument that doubles the two interval notes inside a song.
+    pub fn companion(self) -> Self {
+        match self {
+            Self::Piano => Self::Flute,
+            _ => Self::Piano,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Segment {
+    /// The voice says the interval name.
     Voice(Interval),
+    /// The voice says the two notes of the interval counted from C.
+    Example {
+        interval: Interval,
+        notation: Notation,
+    },
     SilenceMs(u32),
-    Note { midi: u8, ms: u32, gain: u8 },
+    Note {
+        midi: u8,
+        ms: u32,
+    },
+    /// The reference song of an interval, starting on `start_midi`.
+    Song {
+        interval: Interval,
+        choice: u8,
+        start_midi: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ThemeChoice {
+    #[default]
     Light,
     Dark,
-}
-
-impl Default for ThemeChoice {
-    fn default() -> Self {
-        Self::Light
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -213,6 +235,11 @@ pub struct Settings {
     pub gap_song_secs: u8,
     #[serde(default = "default_song_choice")]
     pub song_choice: [u8; 13],
+    /// Whether the voice also says the notes from C after the name.
+    pub speak_example: bool,
+    pub notation: Notation,
+    #[serde(default = "default_gap_example")]
+    pub gap_example_secs: u8,
     pub theme: ThemeChoice,
 }
 
@@ -244,6 +271,10 @@ fn default_gap_song() -> u8 {
     1
 }
 
+fn default_gap_example() -> u8 {
+    1
+}
+
 fn default_song_choice() -> [u8; 13] {
     [0; 13]
 }
@@ -262,6 +293,9 @@ impl Default for Settings {
             note_tenths: default_note_tenths(),
             gap_song_secs: default_gap_song(),
             song_choice: default_song_choice(),
+            speak_example: false,
+            notation: Notation::Solfege,
+            gap_example_secs: default_gap_example(),
             theme: ThemeChoice::Light,
         }
     }
@@ -278,8 +312,10 @@ impl Settings {
         self.passes_per_block = self.passes_per_block.clamp(1, 10);
         self.note_tenths = self.note_tenths.clamp(3, 10);
         self.gap_song_secs = self.gap_song_secs.clamp(0, 10);
-        for choice in &mut self.song_choice {
-            *choice = (*choice).min(4);
+        self.gap_example_secs = self.gap_example_secs.clamp(0, 10);
+        for interval in Interval::ALL {
+            let choice = &mut self.song_choice[interval as usize];
+            *choice = (*choice).min(last_choice(interval));
         }
         self
     }
@@ -304,10 +340,10 @@ impl Settings {
     }
 
     pub fn save_to(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
         let json =
             serde_json::to_string_pretty(&self.clone().clamped()).map_err(|err| err.to_string())?;
