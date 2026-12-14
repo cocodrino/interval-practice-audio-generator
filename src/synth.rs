@@ -23,9 +23,9 @@ const ROOM_TAIL_MS: u32 = 450;
 
 const NOTE_PEAK: f32 = 0.8;
 const PHRASE_PEAK: f32 = 0.9;
-const PLAIN_GAIN: f32 = 0.42;
-const ACCENT_GAIN: f32 = 0.7;
-const COMPANION_GAIN: f32 = 0.5;
+const PLAIN_GAIN: f32 = 0.26;
+const ACCENT_GAIN: f32 = 0.85;
+const COMPANION_GAIN: f32 = 0.45;
 
 pub fn ms_to_samples(ms: u32) -> usize {
     (u64::from(ms) * u64::from(SAMPLE_RATE) / 1000) as usize

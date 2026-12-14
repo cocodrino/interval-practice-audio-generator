@@ -921,24 +921,13 @@ const MINOR_SIXTH: [Song; 3] = [
             n(8, Q),
         ],
     ),
-    // Melody from a MIDI file (A#5 D5 D5 A#5 A#5, D5 D5 A#5 A#5 D5), matching
-    // the notes of a piano letter-note page; the tempo is chosen, not from it.
+    // Melody and rhythm from a MIDI file's melody track ("Nothing compares":
+    // A5 F6 G5 G5, then A5 G5); the tempo is chosen, not from the file.
     song(
-        "Historia de amor (Where Do I Begin)",
-        "Where Do I Begin (Love Story)",
-        84,
-        &[
-            a(0, E),
-            a(-8, E),
-            n(-8, E),
-            n(0, E),
-            n(0, 30),
-            n(-8, E),
-            n(-8, E),
-            n(0, E),
-            n(0, E),
-            n(-8, Q),
-        ],
+        "Nothing Compares 2 U",
+        "Nothing Compares 2 U",
+        64,
+        &[a(0, Q), a(8, Q), n(-2, Q), n(-2, DH), n(0, E), n(-2, Q)],
     ),
     // Intro riff from a guitar tab: D3 Bb3 D3 Bb3 C#3 D3 C#3 D3. The tab gives
     // positions, not durations, so the rhythm is approximated.

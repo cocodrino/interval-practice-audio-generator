@@ -85,37 +85,89 @@ fn notes_and_songs_never_clip_or_end_in_a_click() {
         assert!(song.iter().all(|sample| sample.abs() <= 1.0));
         assert!(song.last().unwrap().abs() < 0.01, "{instrument:?}");
     }
+    // Every song, on one struck and one sustained instrument.
+    for instrument in [Instrument::Piano, Instrument::Violin] {
+        for interval in Interval::ALL {
+            for choice in 0..intervalos::songs(interval).len() {
+                let song = render_melody(&melody(interval, choice as u8, 60), instrument);
+                assert!(
+                    song.iter().all(|sample| sample.abs() <= 1.0),
+                    "{instrument:?} {interval:?} {choice}"
+                );
+                assert!(
+                    song.last().unwrap().abs() < 0.01,
+                    "{instrument:?} {interval:?} {choice}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_song_plays_its_interval_louder_than_the_rest() {
+    // Mean power over the first half of each note: accented notes must clearly
+    // beat plain ones in every song that has both (Jaws is all interval).
+    let power = |samples: &[f32], note: &intervalos::PlacedNote| {
+        let start = note.onset_ms as usize * 44;
+        let end = (start + note.ms as usize * 44 / 2).min(samples.len());
+        samples[start..end].iter().map(|s| s * s).sum::<f32>() / (end - start) as f32
+    };
+    for interval in Interval::ALL {
+        for choice in 0..intervalos::songs(interval).len() {
+            let melody = melody(interval, choice as u8, 60);
+            let (loud, soft): (Vec<_>, Vec<_>) = melody.notes.iter().partition(|n| n.accent);
+            if soft.is_empty() {
+                continue;
+            }
+            for instrument in [Instrument::Piano, Instrument::Violin] {
+                let samples = render_melody(&melody, instrument);
+                let mean = |notes: &[&intervalos::PlacedNote]| {
+                    notes.iter().map(|n| power(&samples, n)).sum::<f32>() / notes.len() as f32
+                };
+                assert!(
+                    mean(&loud) > mean(&soft) * 3.0,
+                    "{instrument:?} {interval:?} {choice}: {} vs {}",
+                    mean(&loud),
+                    mean(&soft)
+                );
+            }
+        }
+    }
 }
 
 #[test]
 fn the_interval_notes_stand_out_in_the_song() {
     // Twinkle: plain C, then the accented C and G, then plain notes again.
+    // The accent must be clearly louder (more than 6x the power, about 8 dB)
+    // on every instrument, not just on sustained ones.
     let melody = melody(Interval::PerfectFifth, 0, 60);
-    let samples = render_melody(&melody, Instrument::Clarinet);
-    let window = |index: usize| {
-        let note = melody.notes[index];
-        let start = note.onset_ms as usize * 44;
-        let end = start + note.ms as usize * 44 / 2;
-        samples[start..end]
-            .iter()
-            .map(|sample| sample * sample)
-            .sum::<f32>()
-            / (end - start) as f32
-    };
     assert!(melody.notes[1].accent && melody.notes[2].accent);
     assert!(!melody.notes[0].accent && !melody.notes[4].accent);
-    assert!(
-        window(1) > window(0) * 2.0,
-        "{} vs {}",
-        window(1),
-        window(0)
-    );
-    assert!(
-        window(2) > window(4) * 2.0,
-        "{} vs {}",
-        window(2),
-        window(4)
-    );
+    for instrument in Instrument::ALL {
+        let samples = render_melody(&melody, instrument);
+        let window = |index: usize| {
+            let note = melody.notes[index];
+            let start = note.onset_ms as usize * 44;
+            let end = start + note.ms as usize * 44 / 2;
+            samples[start..end]
+                .iter()
+                .map(|sample| sample * sample)
+                .sum::<f32>()
+                / (end - start) as f32
+        };
+        assert!(
+            window(1) > window(0) * 6.0,
+            "{instrument:?}: {} vs {}",
+            window(1),
+            window(0)
+        );
+        assert!(
+            window(2) > window(4) * 6.0,
+            "{instrument:?}: {} vs {}",
+            window(2),
+            window(4)
+        );
+    }
 }
 
 /// Records every phrase it is asked to say, and returns short silence.
