@@ -1,13 +1,13 @@
 # Interval Practice Audio Generator
 
-App de escritorio para generar audios de intervalos musicales para práctica.
+A desktop app that generates audio files of musical intervals for ear-training practice.
 
-Eliges los intervalos, el instrumento, el idioma de la voz y los tiempos, y la app genera un MP3: una voz dice el nombre de cada intervalo, suenan las dos notas y después un fragmento de una canción conocida donde aparece ese intervalo, con sus notas resaltadas.
+Pick the intervals, the instrument, the voice language and the timing, and the app builds an MP3: a voice names each interval, the two notes play, and then a short excerpt of a well-known song where that interval appears, with its notes played louder.
 
-## Uso
+## Usage
 
 ```sh
 cargo run
 ```
 
-Requiere macOS (usa las voces del sistema) y `lame` para crear el MP3.
+Requires macOS (it uses the system voices) and `lame` to encode the MP3.
