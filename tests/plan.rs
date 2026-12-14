@@ -444,9 +444,15 @@ fn settings_roundtrip_and_out_of_range_values_clamp() {
     assert_eq!(loaded.note_tenths, 3);
     assert_eq!(loaded.gap_song_secs, 10);
     // Each choice is capped at the last song of its own interval.
-    assert_eq!(loaded.song_choice[0], 3);
+    assert_eq!(
+        usize::from(loaded.song_choice[0]),
+        intervalos::songs(Interval::Unison).len() - 1
+    );
     assert_eq!(loaded.song_choice[1], 1);
-    assert_eq!(loaded.song_choice[12], 0);
+    assert_eq!(
+        usize::from(loaded.song_choice[12]),
+        3.min(intervalos::songs(Interval::Octave).len() - 1)
+    );
     assert!(loaded.selected.iter().all(|on| *on));
     assert_eq!(loaded.language, Language::Spanish);
     assert!(loaded.voice_first);

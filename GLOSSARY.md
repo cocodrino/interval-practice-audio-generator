@@ -65,7 +65,7 @@ El tramo de Do3 a Si5. Las dos notas de una pasada caen dentro.
 _Avoid_: octava, rango
 
 **Canción**:
-El comienzo de una melodía conocida en la que suena el intervalo, con su ritmo y sus silencios. Cada intervalo tiene entre una y cinco, numeradas, y una queda elegida para sonar al final de cada pasada.
+El comienzo de una melodía conocida en la que suena el intervalo, con su ritmo y sus silencios. Cada intervalo tiene entre tres y cinco, numeradas, y una queda elegida para sonar al final de cada pasada.
 _Avoid_: pista, sample, referencia
 
 **Notas del intervalo**:

@@ -895,33 +895,71 @@ const PERFECT_FIFTH: [Song; 5] = [
     ),
 ];
 
-const MINOR_SIXTH: [Song; 1] = [song(
-    "The Entertainer",
-    "The Entertainer",
-    80,
-    &[
-        n(-2, S),
-        n(-1, S),
-        a(0, S),
-        a(8, E),
-        n(0, S),
-        n(8, E),
-        n(0, S),
-        n(8, DQ),
-        n(8, S),
-        n(10, S),
-        n(11, S),
-        n(12, S),
-        n(8, S),
-        n(10, S),
-        n(12, E),
-        n(7, S),
-        n(10, E),
-        n(8, Q),
-    ],
-)];
+const MINOR_SIXTH: [Song; 3] = [
+    song(
+        "The Entertainer",
+        "The Entertainer",
+        80,
+        &[
+            n(-2, S),
+            n(-1, S),
+            a(0, S),
+            a(8, E),
+            n(0, S),
+            n(8, E),
+            n(0, S),
+            n(8, DQ),
+            n(8, S),
+            n(10, S),
+            n(11, S),
+            n(12, S),
+            n(8, S),
+            n(10, S),
+            n(12, E),
+            n(7, S),
+            n(10, E),
+            n(8, Q),
+        ],
+    ),
+    // Melody from a MIDI file (A#5 D5 D5 A#5 A#5, D5 D5 A#5 A#5 D5), matching
+    // the notes of a piano letter-note page; the tempo is chosen, not from it.
+    song(
+        "Historia de amor (Where Do I Begin)",
+        "Where Do I Begin (Love Story)",
+        84,
+        &[
+            a(0, E),
+            a(-8, E),
+            n(-8, E),
+            n(0, E),
+            n(0, 30),
+            n(-8, E),
+            n(-8, E),
+            n(0, E),
+            n(0, E),
+            n(-8, Q),
+        ],
+    ),
+    // Intro riff from a guitar tab: D3 Bb3 D3 Bb3 C#3 D3 C#3 D3. The tab gives
+    // positions, not durations, so the rhythm is approximated.
+    song(
+        "Screenager",
+        "Screenager",
+        82,
+        &[
+            a(0, DE),
+            a(8, E),
+            n(0, E),
+            n(8, E),
+            n(-1, Q),
+            n(0, E),
+            n(-1, Q),
+            n(0, H),
+        ],
+    ),
+];
 
-const MAJOR_SIXTH: [Song; 2] = [
+const MAJOR_SIXTH: [Song; 3] = [
     song(
         "Mi Bonnie",
         "My Bonnie Lies Over the Ocean",
@@ -944,48 +982,245 @@ const MAJOR_SIXTH: [Song; 2] = [
         80,
         &[a(0, Q), a(9, Q), n(5, H)],
     ),
+    // Notes from noobnotes (F ^D A-^C-Bb G F - G F, F G-A-Bb Bb-^C ^D ^C);
+    // the rhythm is approximated, not from a source.
+    song(
+        "It Came Upon the Midnight Clear",
+        "It Came Upon the Midnight Clear",
+        100,
+        &[
+            a(0, Q),
+            a(9, Q),
+            n(4, E),
+            n(7, E),
+            n(5, Q),
+            n(2, Q),
+            n(0, E),
+            n(2, E),
+            n(0, H),
+            r(Q),
+            n(0, Q),
+            n(2, E),
+            n(4, E),
+            n(5, Q),
+            n(5, Q),
+            n(7, Q),
+            n(9, Q),
+            n(7, H),
+        ],
+    ),
 ];
 
-const MINOR_SEVENTH: [Song; 1] = [song(
-    "Somewhere (West Side Story)",
-    "Somewhere (West Side Story)",
-    70,
-    &[a(0, Q), a(10, H), n(9, Q), n(5, Q), n(2, DH)],
-)];
+const MINOR_SEVENTH: [Song; 4] = [
+    song(
+        "Somewhere (West Side Story)",
+        "Somewhere (West Side Story)",
+        70,
+        &[a(0, Q), a(10, H), n(9, Q), n(5, Q), n(2, DH)],
+    ),
+    // Melody from a MIDI file (C#4 C#4 B4 B4 A#4 A#4, "The winner takes it
+    // all", then "the loser standing small"); rhythm from the file, tempo chosen.
+    song(
+        "El ganador se lo lleva todo (The Winner Takes It All)",
+        "The Winner Takes It All",
+        108,
+        &[
+            n(0, E),
+            a(0, E),
+            a(10, E),
+            n(10, DE),
+            n(9, S),
+            n(9, H),
+            r(42),
+            n(-3, E),
+            n(-3, E),
+            n(7, E),
+            n(7, E),
+            n(5, E),
+            n(5, H),
+        ],
+    ),
+    // Main riff from a bass tab on the A string (frets 0 0 10 0 10 12 0 10 0 7
+    // 0 8 0 7 5 7). The tab has no durations, so the rhythm is approximated.
+    song(
+        "Hysteria",
+        "Hysteria",
+        94,
+        &[
+            n(0, S),
+            a(0, S),
+            a(10, S),
+            n(0, S),
+            n(10, S),
+            n(12, S),
+            n(0, S),
+            n(10, S),
+            n(0, S),
+            n(7, S),
+            n(0, S),
+            n(8, S),
+            n(0, S),
+            n(7, S),
+            n(5, S),
+            n(7, Q),
+        ],
+    ),
+    // Harmonica tab on a Bb harp in second position (-2 -5 = F4 up to Eb5).
+    // Durations are not in the tab, so the rhythm is approximated.
+    song(
+        "Watermelon Man",
+        "Watermelon Man",
+        112,
+        &[
+            a(0, E),
+            a(10, Q),
+            n(0, E),
+            n(0, E),
+            n(7, E),
+            n(9, E),
+            n(0, Q),
+            n(0, E),
+            n(12, Q),
+            n(0, E),
+            n(0, E),
+            n(7, E),
+            n(9, E),
+            n(0, H),
+        ],
+    ),
+];
 
 // Notes from noobnotes (.A G# A, ^E ^F# ^E, A ^E ^F#, ^E ^F# ^E), with the
 // opening A2 confirmed by Wikipedia; the rhythm is not from a source.
-const MAJOR_SEVENTH: [Song; 1] = [song(
-    "Take On Me (estribillo)",
-    "Take On Me (chorus)",
-    169,
-    &[
-        a(0, Q),
-        a(11, Q),
-        n(12, H),
-        n(19, Q),
-        n(21, Q),
-        n(19, H),
-        n(12, Q),
-        n(19, Q),
-        n(21, H),
-        n(19, Q),
-        n(21, Q),
-        n(19, H),
-    ],
-)];
+const MAJOR_SEVENTH: [Song; 3] = [
+    song(
+        "Take On Me (estribillo)",
+        "Take On Me (chorus)",
+        169,
+        &[
+            a(0, Q),
+            a(11, Q),
+            n(12, H),
+            n(19, Q),
+            n(21, Q),
+            n(19, H),
+            n(12, Q),
+            n(19, Q),
+            n(21, H),
+            n(19, Q),
+            n(21, Q),
+            n(19, H),
+        ],
+    ),
+    // Notes from noobnotes (C D# Bb C D# Bb, C D# ^D ^D# ^D ^D#-^D-^D#-^D-Bb);
+    // "a world" is D#4 up to D5. The rhythm is approximated, not from a source.
+    song(
+        "Pura imaginación",
+        "Pure Imagination",
+        76,
+        &[
+            n(-3, E),
+            n(0, E),
+            n(7, Q),
+            n(-3, E),
+            n(0, E),
+            n(7, H),
+            n(-3, E),
+            a(0, E),
+            a(11, Q),
+            n(12, E),
+            n(11, Q),
+            n(12, S),
+            n(11, S),
+            n(12, S),
+            n(11, S),
+            n(7, DH),
+        ],
+    ),
+    // Melody and relative rhythm from a karaoke MIDI (Bb4 A5 F5 F5 D5 C5 Bb4
+    // Bb4: "I waited 'til I saw the sun"); the tempo is chosen, not from the file.
+    song(
+        "Don't Know Why",
+        "Don't Know Why",
+        80,
+        &[
+            a(0, H),
+            a(11, E),
+            n(7, E),
+            n(7, Q),
+            n(4, Q),
+            n(2, DE),
+            n(0, S),
+            n(0, 45),
+        ],
+    ),
+];
 
-const OCTAVE: [Song; 1] = [song(
-    "Sobre el arcoíris",
-    "Over the Rainbow",
-    90,
-    &[
-        a(0, H),
-        a(12, H),
-        n(11, Q),
-        n(7, E),
-        n(9, E),
-        n(11, Q),
-        n(12, Q),
-    ],
-)];
+const OCTAVE: [Song; 3] = [
+    song(
+        "Sobre el arcoíris",
+        "Over the Rainbow",
+        90,
+        &[
+            a(0, H),
+            a(12, H),
+            n(11, Q),
+            n(7, E),
+            n(9, E),
+            n(11, Q),
+            n(12, Q),
+        ],
+    ),
+    // Pitches and relative rhythm from a MIDI file of the melody (C4 C5 A G F D,
+    // then C4 F F G A C5); the tempo is chosen, not from the file.
+    song(
+        "Cantando bajo la lluvia",
+        "Singin' in the Rain",
+        100,
+        &[
+            a(0, Q),
+            a(12, 32),
+            n(9, T),
+            n(7, 8),
+            n(5, T),
+            n(2, 27),
+            r(9),
+            n(0, Q),
+            n(5, 32),
+            n(5, T),
+            n(7, 8),
+            n(9, T),
+            n(12, DH),
+        ],
+    ),
+    // Melody and rhythm from a MIDI file ("High on a hill was a lonely
+    // goatherd", then the yodel); the tempo is chosen, not from the file.
+    song(
+        "El pastor solitario (The Lonely Goatherd)",
+        "The Lonely Goatherd",
+        130,
+        &[
+            a(0, Q),
+            a(12, E),
+            n(12, E),
+            n(12, Q),
+            n(0, E),
+            n(0, E),
+            n(0, Q),
+            n(10, Q),
+            n(10, Q),
+            n(9, Q),
+            n(0, E),
+            n(12, E),
+            n(0, E),
+            n(0, E),
+            n(0, E),
+            n(12, E),
+            n(0, E),
+            n(0, E),
+            n(0, Q),
+            n(14, Q),
+            n(12, H),
+        ],
+    ),
+];
